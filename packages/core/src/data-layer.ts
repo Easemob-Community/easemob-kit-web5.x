@@ -158,7 +158,8 @@ export interface SdkEventHandlersLike {
     timestamp?: number
     userInfo?: { userId?: string; nickname?: string; avatarUrl?: string }
   }) => void
-  onContactAdded?: (payload: { userId?: string; from?: string }) => void
+  onContactAdded?: (payload: { userId?: string; from?: string; userInfo?: { userId?: string; nickname?: string; avatarUrl?: string } }) => void
+  onContactAgreed?: (payload: { userId?: string; from?: string; userInfo?: { userId?: string; nickname?: string; avatarUrl?: string } }) => void
   onContactDeleted?: (payload: { userId?: string; from?: string }) => void
 }
 
@@ -180,7 +181,7 @@ export interface SdkClientLike {
     clearConversationUnreadMessageCount?(params: { conversationId: string; conversationType: string }): Promise<void>
     sendMessageReadReceipts?(params: { conversationId: string; conversationType: string; messageIds: string[] }): Promise<void>
     deleteConversation?(params: { conversationId: string; conversationType: string; deleteRemoteMessages?: boolean }): Promise<unknown>
-    setConversationPinned?(params: { conversationId: string; conversationType: string; isPinned: boolean }): Promise<unknown>
+    setConversationPinned?(params: { conversationId: string; conversationType: string; pinned: boolean }): Promise<unknown>
     removeHistoryMessages?(params: { conversationId: string; conversationType: string; messageIds?: string[]; beforeTimestamp?: number }): Promise<void>
     recallMessage?(params: { messageId: string; conversationId: string; conversationType: string }): Promise<unknown>
     downloadAttachment?(params: { message: SdkMessageLike } | { messageId: string }): Promise<{ localPath?: string; url?: string } | Array<{ localPath?: string; url?: string }>>
@@ -221,12 +222,13 @@ export interface SdkClientLike {
     getJoinedGroupList?(): readonly SdkGroupLike[] | Promise<readonly SdkGroupLike[]>
     getGroupInfo?(params: { groupId: string }): Promise<SdkGroupLike>
     createGroup?(params: {
-      groupName?: string
-      name?: string
-      description?: string
-      members?: string[]
-      inviteNeedConfirm?: boolean
-      allowMemberInvite?: boolean
+      name: string
+      description: string
+      memberIds?: string[]
+      public: boolean
+      joinApprovalRequired: boolean
+      allowInvites: boolean
+      inviteNeedConfirm: boolean
     }): Promise<{ groupId: string }>
     updateGroupInfo?(params: { groupId: string; groupName?: string; description?: string }): Promise<void>
     updateGroupAnnouncement?(params: { groupId: string; announcement: string }): Promise<void>
@@ -312,8 +314,8 @@ function sdkMsgTypeToKit(rawType?: string, body?: Record<string, unknown>): Mess
     case 'location':
       return MessageType.Location
     case 'custom': {
-      // 名片在环信 SDK 中通过 customEvent = 'userCard' 承载
-      if (body?.customEvent === 'userCard') return MessageType.UserCard
+      // 名片在环信 Web SDK 5.x 中通过 body.event = 'userCard'（兼容 customEvent）承载
+      if (body?.event === 'userCard' || body?.customEvent === 'userCard') return MessageType.UserCard
       return MessageType.Text
     }
     case 'userCard':
@@ -374,7 +376,7 @@ function sdkMessageToKit(raw: SdkMessageLike, currentUserId?: string | null): Me
       address: typeof body.address === 'string' ? body.address : (typeof body.addr === 'string' ? body.addr : undefined),
     }
   } else if (type === MessageType.UserCard) {
-    const exts = (body.customExts ?? body) as Record<string, unknown>
+    const exts = (body.params ?? body.customExts ?? body) as Record<string, unknown>
     msg.card = {
       userId: String(exts.uid ?? exts.userId ?? ''),
       nickname: typeof exts.nickname === 'string' ? exts.nickname : undefined,
@@ -859,8 +861,26 @@ export function setupDataLayer(
     onContactAdded(payload) {
       const userId = payload?.userId ?? payload?.from
       if (!userId) return
-      const user = users.get(userId) ?? { userId }
+      const user: User = {
+        userId,
+        nickname: payload.userInfo?.nickname ?? users.get(userId)?.nickname,
+        avatarUrl: payload.userInfo?.avatarUrl ?? users.get(userId)?.avatarUrl,
+      }
       contacts.set(userId, user)
+      upsertUser(user)
+      notifyContacts()
+    },
+    onContactAgreed(payload) {
+      // 对方同意我的好友申请后，实时写入好友列表并通知订阅者
+      const userId = payload?.from ?? payload?.userId
+      if (!userId) return
+      const user: User = {
+        userId,
+        nickname: payload.userInfo?.nickname ?? users.get(userId)?.nickname,
+        avatarUrl: payload.userInfo?.avatarUrl ?? users.get(userId)?.avatarUrl,
+      }
+      contacts.set(userId, user)
+      upsertUser(user)
       notifyContacts()
     },
     onContactDeleted(payload) {
@@ -907,8 +927,8 @@ export function setupDataLayer(
       return cm.createCustomMessage({
         conversationId: msg.conversationId,
         conversationType,
-        customEvent: 'userCard',
-        customExts: {
+        event: 'userCard',
+        params: {
           uid: msg.card.userId,
           nickname: msg.card.nickname ?? '',
           avatar: msg.card.avatarUrl ?? '',
@@ -1060,7 +1080,7 @@ export function setupDataLayer(
     await client?.chatManager?.setConversationPinned?.({
       conversationId: input.conversationId,
       conversationType: kitConvTypeToSdk(input.type),
-      isPinned: input.pinned,
+      pinned: input.pinned,
     })
   })
 
@@ -1323,11 +1343,13 @@ export function setupDataLayer(
       return { groupId: `group_${Date.now()}` }
     }
     const res = await client.groupManager.createGroup({
-      groupName: input.name,
       name: input.name,
-      description: input.description,
-      members: input.memberIds,
-      allowMemberInvite: input.allowMemberInvite,
+      description: input.description ?? '',
+      memberIds: input.memberIds,
+      public: false,
+      joinApprovalRequired: false,
+      allowInvites: input.allowMemberInvite,
+      inviteNeedConfirm: false,
     })
     return { groupId: res.groupId }
   })

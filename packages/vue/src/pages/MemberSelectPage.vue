@@ -36,8 +36,8 @@
 
 <script setup lang="ts">
 // 成员多选步骤页：只接收输入并交回 { userIds }，不自己跳转
-import { computed, ref } from 'vue'
-import { CandidateSource, defaultKit, type Kit } from '@emkit/core'
+import { computed, onMounted, ref } from 'vue'
+import { CandidateSource, defaultKit, Ops, type Kit } from '@emkit/core'
 import { useContacts, useGroupMembers } from '../composables'
 
 const props = withDefaults(
@@ -69,6 +69,12 @@ const emit = defineEmits<{
 const contacts = useContacts(props.kit)
 const groupMembers = useGroupMembers(() => props.groupId, props.kit)
 const selected = ref<string[]>([...props.preselected])
+
+onMounted(() => {
+  if (props.source === CandidateSource.Contacts && contacts.value.length === 0) {
+    void props.kit.run(Ops.contactLoadList, undefined as unknown as void).catch(() => {})
+  }
+})
 
 const candidates = computed(() => {
   const excludedSet = new Set(props.excluded)

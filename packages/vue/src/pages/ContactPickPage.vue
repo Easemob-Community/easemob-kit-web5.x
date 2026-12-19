@@ -22,7 +22,8 @@
 
 <script setup lang="ts">
 // 单选联系人步骤页：点击条目立即交回 { userId }
-import { defaultKit, type Kit } from '@emkit/core'
+import { onMounted } from 'vue'
+import { defaultKit, Ops, type Kit } from '@emkit/core'
 import { useContacts } from '../composables'
 
 const props = withDefaults(
@@ -40,6 +41,12 @@ defineEmits<{
 }>()
 
 const contacts = useContacts(props.kit)
+
+onMounted(() => {
+  if (contacts.value.length === 0) {
+    void props.kit.run(Ops.contactLoadList, undefined as unknown as void).catch(() => {})
+  }
+})
 </script>
 
 <style scoped>

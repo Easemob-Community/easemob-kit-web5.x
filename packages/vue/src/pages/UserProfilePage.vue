@@ -62,7 +62,7 @@ import {
   type EmAction,
   type Kit,
 } from '@emkit/core'
-import { useUser } from '../composables'
+import { useContacts, useUser } from '../composables'
 
 const props = withDefaults(
   defineProps<{
@@ -82,9 +82,18 @@ const emit = defineEmits<{
 }>()
 
 const user = useUser(() => props.userId, props.kit)
+const contacts = useContacts(props.kit)
+const isFriend = computed(() => contacts.value.some((c) => c.userId === props.userId))
 const initial = computed(() => (user.value?.nickname || props.userId || '?').slice(0, 1).toUpperCase())
 const actions = computed(() =>
-  props.kit.actions.get(ActionListIds.userProfileActions, { userId: props.userId })
+  props.kit.actions
+    .get(ActionListIds.userProfileActions, { userId: props.userId })
+    .filter((a) => {
+      // 已是好友时隐藏“加好友”，非好友时隐藏“删除好友”
+      if (isFriend.value && a.id === UserProfileActionsActions.addContact) return false
+      if (!isFriend.value && a.id === UserProfileActionsActions.removeContact) return false
+      return true
+    })
 )
 
 function onAction(act: EmAction): void {

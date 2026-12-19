@@ -2,6 +2,15 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.10] - 2026-12-19
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-19
+- **修改版本**：0.1.10
+- **修改内容**：
+  - 修复 `easemob-websdk` 5.x 三个真实参数校验问题：名片自定义消息改用 `event` / `params`、新建群聊补齐 `public` / `joinApprovalRequired` / `allowInvites` / `inviteNeedConfirm` / `memberIds`、会话置顶改用 `pinned` 参数。
+  - 修复 `onContactAgreed` 回调实时刷新好友列表；`ContactPickPage` 与 `MemberSelectPage` 挂载时自动加载好友列表避免空白；`UserProfilePage` 按是否好友动态隐藏“加好友”或“删除好友”按钮。
+
 ## [0.1.9] - 2026-12-19
 
 - **修改人**：dujiepeng
