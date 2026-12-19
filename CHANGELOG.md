@@ -2,6 +2,16 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.5] - 2026-12-19
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-19
+- **修改版本**：0.1.5
+- **修改内容**：
+  - 修复所有 Vue 页面中与 `spec/catalog.json` 不一致的 `Intents.*` 常量名（`contactsAddTap`、`contactListRequestsTap`、`contactListGroupsTap`、`conversationsNewChatTap`、`groupDetailMembersTap`、`chatInfoTap`、`conversationTap`），解决点击加好友、新的朋友、群聊、发起聊天等按钮无响应的问题。
+  - 将 `contacts.addTap` 默认接入 `NewChatPage`（`addFriend` 模式），增强 `NewChatPage` 搜索用户后一键“加好友”（进入 `contact.addFlow` 填附言发送申请）与“发消息”能力。
+  - 新增通讯录加好友全链路集成测试（全库 22 个用例全部通过）。
+
 ## [0.1.4] - 2026-12-19
 
 - **修改人**：dujiepeng

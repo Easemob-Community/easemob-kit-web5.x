@@ -81,7 +81,7 @@ function onTapMember(userId: string): void {
 }
 
 function onOpenAllMembers(): void {
-  void props.kit.intents.emit(Intents.groupDetailOpenMembers, { groupId: props.groupId })
+  void props.kit.intents.emit(Intents.groupDetailMembersTap, { groupId: props.groupId })
 }
 </script>
 

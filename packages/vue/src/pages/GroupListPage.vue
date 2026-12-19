@@ -28,7 +28,7 @@
 <script setup lang="ts">
 // 群列表页：点击群聊发出 group.tap 意图
 import { onMounted } from 'vue'
-import { defaultKit, Intents, Ops, type Kit } from '@emkit/core'
+import { ConversationType, defaultKit, Intents, Ops, type Kit } from '@emkit/core'
 import { useGroups } from '../composables'
 
 const props = withDefaults(
@@ -51,7 +51,10 @@ onMounted(() => {
 })
 
 function onTapGroup(groupId: string): void {
-  void props.kit.intents.emit(Intents.groupTap, { groupId })
+  void props.kit.intents.emit(Intents.conversationTap, {
+    conversationId: groupId,
+    type: ConversationType.Group,
+  })
 }
 </script>
 

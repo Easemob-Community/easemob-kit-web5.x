@@ -235,4 +235,42 @@ describe('@emkit/vue 一期组件与交互', () => {
     await locWrapper.find('[data-emk-msg-type="location"]').trigger('click')
     expect(customEvents.length).toBe(1)
   })
+
+  it('通讯录点击加好友按钮可搜索用户并完成 contact.addFlow 申请流程', async () => {
+    const sent: Array<{ userId: string; reason?: string }> = []
+    kit.override(Ops.contactSendRequest, async (input) => {
+      sent.push(input)
+    })
+
+    const wrapper = mount(KitHost, {
+      props: { kit, layout: 'desktop', autoLoad: false },
+    })
+    await flushPromises()
+
+    // 点击左侧 Rail 的通讯录图标（第 2 个按钮）
+    const railBtns = wrapper.findAll('.emk-rail-btn')
+    await railBtns[1].trigger('click')
+    await flushPromises()
+
+    // 点击通讯录里的“加好友”按钮
+    await wrapper.find('[data-emk-add-friend]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-emk-page="newChat"]').exists()).toBe(true)
+
+    // 搜索用户 charlie 并点击加好友
+    await wrapper.find('[data-emk-search-user-input]').setValue('charlie')
+    await wrapper.find('[data-emk-search-user-btn]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-emk-row-add-friend]').trigger('click')
+    await flushPromises()
+
+    // 弹出附言填写页并提交
+    expect(wrapper.find('[data-emk-page="requestCompose"]').exists()).toBe(true)
+    await wrapper.find('[data-emk-page="requestCompose"] textarea').setValue('交个朋友')
+    await wrapper.find('[data-emk-step-confirm]').trigger('click')
+    await flushPromises()
+
+    expect(sent).toEqual([{ userId: 'charlie', reason: '交个朋友' }])
+    wrapper.unmount()
+  })
 })

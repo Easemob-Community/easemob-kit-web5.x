@@ -185,7 +185,7 @@ function onSelect(conv: Conversation): void {
 }
 
 function onNewChat(): void {
-  void props.kit.intents.emit(Intents.conversationListNewChat, undefined as unknown as void)
+  void props.kit.intents.emit(Intents.conversationsNewChatTap, undefined as unknown as void)
 }
 
 function onContextMenu(conv: Conversation): void {

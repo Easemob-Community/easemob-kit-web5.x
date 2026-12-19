@@ -52,7 +52,7 @@ import type { Message } from './generated/catalog'
 import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
-export const KIT_VERSION = '0.1.4'
+export const KIT_VERSION = '0.1.5'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 
@@ -985,7 +985,8 @@ export function createKit(): Kit {
         return action.perform()
       }
       case 'contacts.addTap': {
-        emit(EventNames.featureCustom, { actionId: 'contacts.addTap' })
+        // 默认打开搜索/发起页（addFriend 模式），宿主可用 intents.bind(Intents.contactsAddTap, ...) 替换
+        presentPage({ type: PageIds.newChat, props: { mode: 'addFriend' } })
         return undefined
       }
       default:

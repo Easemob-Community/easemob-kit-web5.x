@@ -272,7 +272,7 @@ function onOpenDetail(): void {
     return
   }
   if (props.type === ConversationType.Group) {
-    void props.kit.intents.emit(Intents.chatOpenDetail, {
+    void props.kit.intents.emit(Intents.chatInfoTap, {
       conversationId: props.conversationId,
       type: props.type,
     })

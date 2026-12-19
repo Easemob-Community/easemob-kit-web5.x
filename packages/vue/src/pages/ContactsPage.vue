@@ -3,7 +3,7 @@
   <div class="emk-page emk-contacts-page" data-emk-page="contacts">
     <header class="emk-page-header">
       <h2 class="emk-page-title">通讯录</h2>
-      <button type="button" class="emk-link-btn" @click="onAddContact">加好友</button>
+      <button type="button" class="emk-link-btn" data-emk-add-friend @click="onAddContact">加好友</button>
     </header>
 
     <div class="emk-entry-group">
@@ -62,15 +62,15 @@ function onTapContact(userId: string): void {
 }
 
 function onOpenRequests(): void {
-  void props.kit.intents.emit(Intents.contactsOpenRequests, undefined as unknown as void)
+  void props.kit.intents.emit(Intents.contactListRequestsTap, undefined as unknown as void)
 }
 
 function onOpenGroups(): void {
-  void props.kit.intents.emit(Intents.contactsOpenGroups, undefined as unknown as void)
+  void props.kit.intents.emit(Intents.contactListGroupsTap, undefined as unknown as void)
 }
 
 function onAddContact(): void {
-  void props.kit.intents.emit(Intents.contactsAddFriend, undefined as unknown as void)
+  void props.kit.intents.emit(Intents.contactsAddTap, undefined as unknown as void)
 }
 </script>
 
