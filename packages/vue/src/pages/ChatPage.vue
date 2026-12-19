@@ -1,11 +1,14 @@
 <template>
-  <!-- 目的地页面：聊天页，开放 header / message / composer 插槽 -->
-  <div class="emk-page emk-chat-page" data-emk-page="chat">
+  <!-- 目的地页面：聊天页，桌面模式采用设计稿 W2 多行输入区 + 顶部工具栏，移动模式采用紧凑单行条 -->
+  <div class="emk-page emk-chat-page" :class="{ 'is-desktop': desktop }" data-emk-page="chat">
     <header class="emk-chat-header">
       <slot name="header">
         <div class="emk-chat-header-left">
           <button v-if="showBack" type="button" class="emk-back-btn" @click="$emit('back')">‹</button>
-          <span class="emk-chat-title">{{ title || conversationId }}</span>
+          <div class="emk-chat-title-group">
+            <strong class="emk-chat-title">{{ title || conversationId }}</strong>
+            <span class="emk-chat-sub">{{ subtitle || conversationId }}</span>
+          </div>
         </div>
         <div class="emk-chat-header-actions">
           <button
@@ -13,11 +16,20 @@
             :key="act.id"
             type="button"
             class="emk-header-act-btn"
+            :title="act.label"
             @click="act.perform()"
           >
             {{ act.label }}
           </button>
-          <button type="button" class="emk-header-act-btn" @click="onOpenDetail">详情</button>
+          <button
+            type="button"
+            class="emk-header-act-btn"
+            :class="{ 'is-active': sidebarOpen }"
+            data-emk-sidebar-toggle
+            @click="onOpenDetail"
+          >
+            {{ desktop ? '聊天信息' : '详情' }}
+          </button>
         </div>
       </slot>
     </header>
@@ -34,7 +46,57 @@
       />
     </div>
 
-    <div class="emk-chat-composer">
+    <!-- 桌面模式：设计稿 W2 风格（工具图标栏 + 多行输入框 + 底部提示与发送按钮） -->
+    <div v-if="desktop" class="emk-desktop-composer" data-emk-desktop-composer>
+      <slot name="composer">
+        <div class="emk-desktop-tools">
+          <button
+            v-for="tool in quickTools"
+            :key="tool.id"
+            type="button"
+            class="emk-tool-btn"
+            :title="tool.label"
+            @click="tool.perform()"
+          >
+            {{ tool.label }}
+          </button>
+          <button
+            type="button"
+            class="emk-tool-btn"
+            :class="{ 'is-active': plusOpen }"
+            data-emk-plus-toggle
+            @click="plusOpen = !plusOpen"
+          >
+            ＋ 更多
+          </button>
+        </div>
+
+        <textarea
+          v-model="draft"
+          class="emk-desktop-textarea"
+          rows="3"
+          placeholder="发消息..."
+          data-emk-composer-input
+          @keydown.enter.exact.prevent="onSend"
+        />
+
+        <div class="emk-desktop-compose-foot">
+          <span class="emk-compose-hint">Enter 发送 · Shift+Enter 换行</span>
+          <button
+            type="button"
+            class="emk-send-btn"
+            data-emk-send-btn
+            :disabled="!draft.trim()"
+            @click="onSend"
+          >
+            发送
+          </button>
+        </div>
+      </slot>
+    </div>
+
+    <!-- 移动模式：紧凑单行输入栏 -->
+    <div v-else class="emk-chat-composer">
       <slot name="composer">
         <button
           type="button"
@@ -96,19 +158,26 @@ const props = withDefaults(
     conversationId: string
     type?: ConversationType
     title?: string
+    subtitle?: string
     showBack?: boolean
+    desktop?: boolean
+    sidebarOpen?: boolean
     kit?: Kit
   }>(),
   {
     type: ConversationType.Single,
     title: '',
+    subtitle: '',
     showBack: false,
+    desktop: false,
+    sidebarOpen: false,
     kit: () => defaultKit,
   }
 )
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'back'): void
+  (e: 'toggle-sidebar'): void
 }>()
 
 const draft = ref('')
@@ -124,6 +193,16 @@ const headerActions = computed(() =>
     conversationId: props.conversationId,
     type: props.type,
   })
+)
+
+/** 桌面输入区上方常用工具快捷入口（取加号面板前 5 项，其余收进“＋ 更多”） */
+const quickTools = computed(() =>
+  props.kit.actions
+    .get(ActionListIds.composerPlus, {
+      conversationId: props.conversationId,
+      type: props.type,
+    })
+    .slice(0, 5)
 )
 
 function openCurrent(): void {
@@ -187,6 +266,11 @@ function onLoadHistory(): void {
 }
 
 function onOpenDetail(): void {
+  // 桌面模式下点击“聊天信息”直接切换右侧可折叠资料栏
+  if (props.desktop) {
+    emit('toggle-sidebar')
+    return
+  }
   if (props.type === ConversationType.Group) {
     void props.kit.intents.emit(Intents.chatOpenDetail, {
       conversationId: props.conversationId,
@@ -206,10 +290,13 @@ function onOpenDetail(): void {
   background: var(--emk-bg, #f2f5f4);
 }
 .emk-chat-header {
+  height: 54px;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  gap: 12px;
+  padding: 0 16px;
   background: var(--emk-surface, #ffffff);
   border-bottom: 1px solid var(--emk-line, #e4e9e7);
 }
@@ -217,6 +304,14 @@ function onOpenDetail(): void {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.emk-chat-title-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
 }
 .emk-back-btn {
   border: none;
@@ -224,29 +319,50 @@ function onOpenDetail(): void {
   font-size: 22px;
   color: var(--emk-ink, #16201e);
   cursor: pointer;
+  flex-shrink: 0;
 }
 .emk-chat-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--emk-ink, #16201e);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.emk-chat-sub {
+  font-size: 11px;
+  color: var(--emk-muted, #7e8c88);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .emk-chat-header-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 .emk-header-act-btn {
   border: 1px solid var(--emk-line, #e4e9e7);
   background: var(--emk-surface, #ffffff);
   color: var(--emk-ink, #16201e);
   border-radius: 8px;
-  padding: 4px 10px;
+  padding: 5px 10px;
   font-size: 12px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.emk-header-act-btn:hover,
+.emk-header-act-btn.is-active {
+  background: var(--emk-soft, #edf3f1);
+  color: var(--emk-brand, #0e8a78);
+  border-color: var(--emk-brand-soft, #d9ece8);
 }
 .emk-chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 0;
+  padding: 14px 16px 8px;
 }
 .emk-load-more-wrap {
   text-align: center;
@@ -259,6 +375,61 @@ function onOpenDetail(): void {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* 桌面端多行输入区（对齐设计稿 W2） */
+.emk-desktop-composer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--emk-surface, #ffffff);
+  border-top: 1px solid var(--emk-line, #e4e9e7);
+  padding: 8px 16px 12px;
+}
+.emk-desktop-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+.emk-tool-btn {
+  padding: 4px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--emk-muted, #7e8c88);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.emk-tool-btn:hover,
+.emk-tool-btn.is-active {
+  background: var(--emk-soft, #edf3f1);
+  color: var(--emk-brand, #0e8a78);
+}
+.emk-desktop-textarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  background: transparent;
+  color: var(--emk-ink, #16201e);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  padding: 4px 0;
+}
+.emk-desktop-compose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+}
+.emk-compose-hint {
+  font-size: 11px;
+  color: var(--emk-muted, #7e8c88);
+}
+
+/* 移动端单行输入区 */
 .emk-chat-composer {
   display: flex;
   align-items: center;
@@ -276,6 +447,7 @@ function onOpenDetail(): void {
   color: var(--emk-ink, #16201e);
   font-size: 18px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .emk-composer-input {
   flex: 1;
@@ -289,15 +461,17 @@ function onOpenDetail(): void {
   outline: none;
 }
 .emk-send-btn {
-  height: 34px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 16px;
   border: none;
-  border-radius: 17px;
+  border-radius: 8px;
   background: var(--emk-brand, #0e8a78);
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .emk-send-btn:disabled {
   opacity: 0.45;

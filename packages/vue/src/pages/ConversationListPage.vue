@@ -1,40 +1,85 @@
 <template>
-  <!-- 目的地页面：会话列表，开放 header / item / footer 插槽 -->
+  <!-- 目的地页面：会话列表，支持搜索框、全部/单聊/群聊筛选胶囊，开放 header / item / footer 插槽 -->
   <div class="emk-page emk-conv-list-page" data-emk-page="conversationList">
     <header class="emk-page-header">
       <slot name="header">
         <h2 class="emk-page-title">消息</h2>
-        <button type="button" class="emk-icon-btn" data-emk-new-chat @click="onNewChat">＋</button>
+        <button type="button" class="emk-icon-btn" title="发起聊天" data-emk-new-chat @click="onNewChat">＋</button>
       </slot>
     </header>
 
+    <!-- 搜索框与类型筛选胶囊（对齐设计稿 W2/W3） -->
+    <div class="emk-conv-toolbar">
+      <input
+        v-model="searchQuery"
+        type="text"
+        class="emk-conv-search"
+        placeholder="搜索会话"
+        aria-label="搜索会话"
+      />
+      <div class="emk-conv-chips">
+        <button
+          type="button"
+          class="emk-chip"
+          :class="{ 'is-active': filterType === 'all' }"
+          @click="filterType = 'all'"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          class="emk-chip"
+          :class="{ 'is-active': filterType === ConversationType.Single }"
+          @click="filterType = ConversationType.Single"
+        >
+          单聊
+        </button>
+        <button
+          type="button"
+          class="emk-chip"
+          :class="{ 'is-active': filterType === ConversationType.Group }"
+          @click="filterType = ConversationType.Group"
+        >
+          群聊
+        </button>
+      </div>
+    </div>
+
     <div class="emk-scroll-body">
-      <div v-if="conversations.length === 0" class="emk-empty">暂无会话</div>
+      <div v-if="filteredConversations.length === 0" class="emk-empty">暂无会话</div>
 
       <div
-        v-for="conv in conversations"
+        v-for="conv in filteredConversations"
         :key="`${conv.type}:${conv.conversationId}`"
         class="emk-conv-item"
-        :class="{ 'is-pinned': conv.isPinned, 'is-active': activeKey === `${conv.type}:${conv.conversationId}` }"
+        :class="{
+          'is-pinned': conv.isPinned,
+          'is-active': activeKey === `${conv.type}:${conv.conversationId}`,
+        }"
         :data-conversation-id="conv.conversationId"
         @click="onSelect(conv)"
         @contextmenu.prevent="onContextMenu(conv)"
       >
         <slot name="item" :conversation="conv">
-          <div class="emk-avatar">{{ (conv.name || conv.conversationId).slice(0, 1).toUpperCase() }}</div>
+          <div class="emk-avatar" :class="conv.type === ConversationType.Group ? 'is-group' : 'is-single'">
+            {{ (conv.name || conv.conversationId).slice(0, 1).toUpperCase() }}
+          </div>
           <div class="emk-conv-main">
             <div class="emk-conv-top">
               <span class="emk-conv-name">
-                <span v-if="conv.isPinned" class="emk-pin-tag">置顶</span>
                 {{ conv.name || conv.conversationId }}
+                <span v-if="conv.isPinned" class="emk-pin-tag">置顶</span>
               </span>
+              <span v-if="conv.lastMessageAt" class="emk-conv-time">{{ formatTime(conv.lastMessageAt) }}</span>
+            </div>
+            <div class="emk-conv-bottom">
+              <span class="emk-conv-preview">{{ previewOf(conv) }}</span>
               <span v-if="conv.unreadCount > 0" class="emk-badge" :class="{ 'is-muted': conv.isMuted }">
                 {{ conv.unreadCount > 99 ? '99+' : conv.unreadCount }}
               </span>
             </div>
-            <div class="emk-conv-preview">{{ previewOf(conv) }}</div>
           </div>
-          <button type="button" class="emk-more-btn" @click.stop="onContextMenu(conv)">···</button>
+          <button type="button" class="emk-more-btn" title="更多操作" @click.stop="onContextMenu(conv)">···</button>
         </slot>
       </div>
     </div>
@@ -46,10 +91,11 @@
 </template>
 
 <script setup lang="ts">
-// 会话列表页：订阅数据层会话列表，交互通过 Intents 与 ActionListIds 发出
-import { onMounted } from 'vue'
+// 会话列表页：订阅数据层会话列表，支持本地关键词搜索与单聊/群聊筛选
+import { computed, onMounted, ref } from 'vue'
 import {
   ActionListIds,
+  ConversationType,
   defaultKit,
   Intents,
   MessageType,
@@ -64,11 +110,14 @@ const props = withDefaults(
     kit?: Kit
     activeKey?: string
     autoLoad?: boolean
+    /** 桌面端由 KitHost 直接切换中栏时可设为 false，避免叠加弹出全屏 chat 覆层 */
+    emitTapIntent?: boolean
   }>(),
   {
     kit: () => defaultKit,
     activeKey: '',
     autoLoad: true,
+    emitTapIntent: true,
   }
 )
 
@@ -77,12 +126,32 @@ const emit = defineEmits<{
 }>()
 
 const conversations = useConversations(props.kit)
+const searchQuery = ref('')
+const filterType = ref<'all' | ConversationType>('all')
+
+const filteredConversations = computed(() => {
+  const kw = searchQuery.value.trim().toLowerCase()
+  return conversations.value.filter((conv) => {
+    if (filterType.value !== 'all' && conv.type !== filterType.value) return false
+    if (!kw) return true
+    const name = (conv.name || conv.conversationId).toLowerCase()
+    const id = conv.conversationId.toLowerCase()
+    return name.includes(kw) || id.includes(kw)
+  })
+})
 
 onMounted(() => {
   if (props.autoLoad) {
     void props.kit.run(Ops.conversationLoadList, {}).catch(() => {})
   }
 })
+
+function formatTime(ts: number): string {
+  const d = new Date(ts)
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
 
 function previewOf(conv: Conversation): string {
   const m = conv.lastMessage
@@ -107,10 +176,12 @@ function previewOf(conv: Conversation): string {
 
 function onSelect(conv: Conversation): void {
   emit('select', conv)
-  void props.kit.intents.emit(Intents.conversationTap, {
-    conversationId: conv.conversationId,
-    type: conv.type,
-  })
+  if (props.emitTapIntent) {
+    void props.kit.intents.emit(Intents.conversationTap, {
+      conversationId: conv.conversationId,
+      type: conv.type,
+    })
+  }
 }
 
 function onNewChat(): void {
@@ -138,28 +209,68 @@ function onContextMenu(conv: Conversation): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--emk-line, #e4e9e7);
+  padding: 14px 14px 8px;
 }
 .emk-page-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--emk-ink, #16201e);
 }
 .emk-icon-btn {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 8px;
   background: var(--emk-soft, #edf3f1);
   color: var(--emk-brand, #0e8a78);
-  font-size: 18px;
+  font-size: 17px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.emk-conv-toolbar {
+  padding: 0 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--emk-line, #e4e9e7);
+}
+.emk-conv-search {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: var(--emk-soft, #edf3f1);
+  color: var(--emk-ink, #16201e);
+  font-size: 12px;
+  outline: none;
+}
+.emk-conv-chips {
+  display: flex;
+  gap: 6px;
+}
+.emk-chip {
+  padding: 3px 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--emk-soft, #edf3f1);
+  color: var(--emk-muted, #7e8c88);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.emk-chip.is-active {
+  background: var(--emk-brand, #0e8a78);
+  color: #ffffff;
+  font-weight: 500;
 }
 .emk-scroll-body {
   flex: 1;
   overflow-y: auto;
+  padding: 6px;
 }
 .emk-empty {
   padding: 36px 16px;
@@ -171,27 +282,32 @@ function onContextMenu(conv: Conversation): void {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--emk-line, #e4e9e7);
+  padding: 9px 8px;
+  border-radius: 10px;
   cursor: pointer;
+  transition: background 0.12s ease;
 }
-.emk-conv-item.is-pinned {
+.emk-conv-item:hover {
   background: var(--emk-soft, #edf3f1);
 }
 .emk-conv-item.is-active {
   background: var(--emk-brand-soft, #d9ece8);
 }
 .emk-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--emk-brand-soft, #d9ece8);
-  color: var(--emk-brand, #0e8a78);
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--emk-amber, #c97a16);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
+  font-size: 14px;
   flex-shrink: 0;
+}
+.emk-avatar.is-group {
+  background: var(--emk-brand, #0e8a78);
 }
 .emk-conv-main {
   flex: 1;
@@ -199,12 +315,12 @@ function onContextMenu(conv: Conversation): void {
 }
 .emk-conv-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 6px;
 }
 .emk-conv-name {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--emk-ink, #16201e);
   overflow: hidden;
@@ -212,32 +328,46 @@ function onContextMenu(conv: Conversation): void {
   white-space: nowrap;
 }
 .emk-pin-tag {
-  margin-right: 4px;
-  padding: 1px 5px;
+  margin-left: 4px;
+  padding: 1px 4px;
   border-radius: 4px;
-  background: var(--emk-brand, #0e8a78);
-  color: #fff;
+  background: var(--emk-soft, #edf3f1);
+  color: var(--emk-brand, #0e8a78);
   font-size: 10px;
+  font-weight: 500;
+}
+.emk-conv-time {
+  font-size: 10px;
+  color: var(--emk-muted, #7e8c88);
+  flex-shrink: 0;
+}
+.emk-conv-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
 }
 .emk-conv-preview {
-  margin-top: 2px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--emk-muted, #7e8c88);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .emk-badge {
-  min-width: 18px;
-  height: 18px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 5px;
   border-radius: 999px;
   background: var(--emk-danger, #e5484d);
   color: #fff;
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 .emk-badge.is-muted {
   background: var(--emk-muted, #7e8c88);
@@ -247,5 +377,11 @@ function onContextMenu(conv: Conversation): void {
   background: transparent;
   color: var(--emk-muted, #7e8c88);
   cursor: pointer;
+  padding: 2px 4px;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.emk-more-btn:hover {
+  opacity: 1;
 }
 </style>
