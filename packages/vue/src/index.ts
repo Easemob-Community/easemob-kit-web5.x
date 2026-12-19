@@ -24,6 +24,7 @@ import KitHost from './components/KitHost.vue'
 
 import ConversationListPage from './pages/ConversationListPage.vue'
 import ChatPage from './pages/ChatPage.vue'
+import NewChatPage from './pages/NewChatPage.vue'
 import ContactsPage from './pages/ContactsPage.vue'
 import ContactRequestsPage from './pages/ContactRequestsPage.vue'
 import UserProfilePage from './pages/UserProfilePage.vue'
@@ -65,6 +66,7 @@ export function enableVueBuiltinPlugins(): void {
 export function registerVuePages(kit: Kit = defaultKit): void {
   kit.pages.register(PageIds.conversationList, ConversationListPage)
   kit.pages.register(PageIds.chat, ChatPage)
+  kit.pages.register(PageIds.newChat, NewChatPage)
   kit.pages.register(PageIds.contactList, ContactsPage)
   kit.pages.register(PageIds.contactRequestList, ContactRequestsPage)
   kit.pages.register(PageIds.userProfile, UserProfilePage)
@@ -89,6 +91,7 @@ export {
   UserCardBubble,
   ConversationListPage,
   ChatPage,
+  NewChatPage,
   ContactsPage,
   ContactRequestsPage,
   UserProfilePage,

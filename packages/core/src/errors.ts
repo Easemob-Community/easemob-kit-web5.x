@@ -13,13 +13,13 @@ export class EmCancelError extends Error {
 /** kit 自身抛出的错误，code 是稳定的英文标识（如 'contentRejected'、'flow.stepNotFound'）。 */
 export class EmKitError extends Error {
   readonly code: string
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  override readonly cause?: any
   constructor(code: string, message?: string, cause?: unknown) {
     super(message ?? code)
     this.name = 'EmKitError'
     this.code = code
-    if (cause !== undefined) this.cause = cause
+    if (cause !== undefined) {
+      ;(this as { cause?: unknown }).cause = cause
+    }
   }
 }
 

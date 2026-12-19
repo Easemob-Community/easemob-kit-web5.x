@@ -1,12 +1,14 @@
 {
   "name": "emkit-web",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
+    "build:vue": "npm --workspace packages/vue run build",
+    "pack:vue": "npm run build:vue && npm pack --workspace packages/vue",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"

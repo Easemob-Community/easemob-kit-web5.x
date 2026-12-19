@@ -2,6 +2,16 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.3] - 2026-12-19
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-19
+- **修改版本**：0.1.3
+- **修改内容**：
+  - 新增 `NewChatPage.vue`（对应 `PageIds.newChat`），补齐一期全部目的地页面并注册到 `registerVuePages`。
+  - 新增 `packages/vue/vite.config.ts` 单包构建配置（内联 `@emkit/core`，仅外部化 `vue` 与 `easemob-websdk`），根目录新增 `build:vue` 与 `pack:vue` 脚本，输出 `dist/index.mjs`、`dist/index.cjs` 与 `dist/style.css`。
+  - 优化 `EmKitError` 对 `cause` 属性的赋值方式，消除宿主项目使用 `ES2020` `tsconfig` 时的 `TS4113` 编译冲突。
+
 ## [0.1.2] - 2026-12-19
 
 - **修改人**：dujiepeng
