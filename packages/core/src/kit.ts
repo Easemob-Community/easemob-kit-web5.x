@@ -52,7 +52,7 @@ import type { Message } from './generated/catalog'
 import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
-export const KIT_VERSION = '0.1.1'
+export const KIT_VERSION = '0.1.2'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 

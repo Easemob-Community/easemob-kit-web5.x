@@ -2,6 +2,17 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.2] - 2026-12-19
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-19
+- **修改版本**：0.1.2
+- **修改内容**：
+  - 新增 `@emkit/vue` 一期基础层：翡翠绿亮暗双主题 Token（`theme.ts`）、响应式数据订阅 Composables 与视口断点检测（`composables.ts`）、Vue 导航适配层（`nav-adapter.ts`，支持内置栈 + `popstate` 转 `back` 及 `vue-router` 接入）。
+  - 新增通用交互容器与消息渲染器：`ActionSheet.vue`（底部面板/气泡菜单/悬停栏，开放 `header`/`item`/`footer` 插槽）、`PlusPanel.vue`（默认 4x2 分页网格与页码圆点，内置 9 项 + 宿主扩展）、`MessageBubble.vue`、`TextBubble.vue`、`MediaBubble.vue`、`LocationBubble.vue`、`UserCardBubble.vue`。
+  - 新增自适应双布局宿主 `KitHost.vue`（移动端 H5 单栏 + 桌面端三栏）及一期全部目的地页面（会话列表、聊天页、通讯录、好友申请列表、用户资料、群列表、群详情、群成员列表）与步骤页面（成员多选、联系人单选、申请附言、群信息表单、确认弹窗、示例位置页、录音页）。
+  - 新增 `@emkit/vue` 入口与内置插件 UI 自动绑定（`packages/vue/src/index.ts`），以及组件集成测试（`vue-kit.test.ts`，全库 3 个测试文件共 21 个用例全部通过）。
+
 ## [0.1.1] - 2026-12-19
 
 - **修改人**：dujiepeng
