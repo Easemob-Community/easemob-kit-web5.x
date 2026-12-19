@@ -229,13 +229,14 @@ describe('@emkit/core 核心引擎', () => {
     await callAudio?.perform()
     expect(unavailable.length).toBe(1)
 
-    // 宿主追加自定义按钮
+    // 宿主追加自定义按钮并改写内置按钮文案，不报插件冲突
     kit.actions.extend(ActionListIds.composerPlus, (list) => [
-      ...list,
+      ...list.map((a) => (a.id === ComposerPlusActions.image ? { ...a, label: '图片' } : a)),
       { id: 'custom.redPacket', label: '红包', perform() {} },
     ])
     const extended = kit.actions.get(ActionListIds.composerPlus)
     expect(extended.length).toBe(10)
+    expect(extended.find((a) => a.id === ComposerPlusActions.image)?.label).toBe('图片')
     expect(extended[9].id).toBe('custom.redPacket')
   })
 

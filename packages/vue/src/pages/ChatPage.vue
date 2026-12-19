@@ -211,6 +211,16 @@ const quickTools = computed(() =>
 function openCurrent(): void {
   if (!props.conversationId) return
   props.kit.openConversation(props.type, props.conversationId)
+  // 若本地内存窗口尚未拉取过消息，自动加载最新 20 条历史消息（适配 Web 刷新后首次点开会话）
+  if (props.kit.getMessagesSnapshot(props.type, props.conversationId).length === 0) {
+    void props.kit
+      .run(Ops.messageLoadHistory, {
+        conversationId: props.conversationId,
+        type: props.type,
+        limit: 20,
+      })
+      .catch(() => {})
+  }
 }
 
 watch(
@@ -221,6 +231,15 @@ watch(
     }
     if (nextId) {
       props.kit.openConversation(nextType, nextId)
+      if (props.kit.getMessagesSnapshot(nextType, nextId).length === 0) {
+        void props.kit
+          .run(Ops.messageLoadHistory, {
+            conversationId: nextId,
+            type: nextType,
+            limit: 20,
+          })
+          .catch(() => {})
+      }
     }
   }
 )

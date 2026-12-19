@@ -52,7 +52,7 @@ import type { Message } from './generated/catalog'
 import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
-export const KIT_VERSION = '0.1.8'
+export const KIT_VERSION = '0.1.9'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 
@@ -862,9 +862,14 @@ export function createKit(): Kit {
           nextOwners.set(action.id, before.owner)
           continue
         }
-        // 新增或替换了动作
+        // 新增或替换了动作（宿主配置优先级最高，不触发插件间冲突报错）
         const ownerBefore = before?.owner ?? claimed.get(action.id)
-        if (ownerBefore && ownerBefore !== ext.ownerId && !ext.replaces.includes(ownerBefore)) {
+        if (
+          ext.ownerId !== 'host' &&
+          ownerBefore &&
+          ownerBefore !== ext.ownerId &&
+          !ext.replaces.includes(ownerBefore)
+        ) {
           throw new EmKitError(
             'plugin.conflict',
             `emkit: plugin "${ext.ownerId}" conflicts with "${ownerBefore}": both claim action "${action.id}" in "${listId}". ` +
