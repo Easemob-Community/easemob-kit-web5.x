@@ -178,6 +178,7 @@ export function createBuiltinFlows(): EmFlow<FlowData>[] {
         const result = await ctx.presentForResult<{ reason?: string }>({
           type: PageIds.requestCompose,
           props: {
+            userId: str(ctx.data.userId) ?? '',
             initialReason: str(ctx.data.reason) ?? '',
             onDraftChange: (reason: string) => {
               ctx.data.reason = reason

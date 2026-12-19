@@ -141,11 +141,20 @@ describe('@emkit/vue 一期组件与交互', () => {
     expect(desktopWrapper.find('[data-emk-rail]').exists()).toBe(true)
     await desktopWrapper.find('[data-conversation-id="alice"]').trigger('click')
     await flushPromises()
-    // 桌面端点击会话直接更新中栏与右侧栏，不额外弹出全屏 chat 遮盖层
+    // 桌面端点击会话直接更新中栏聊天区，默认折叠右侧资料栏，不弹出全屏 chat 遮盖层
     expect(desktopWrapper.find('[data-emk-frame-type="chat"]').exists()).toBe(false)
     expect(desktopWrapper.find('[data-emk-page="chat"]').exists()).toBe(true)
     expect(desktopWrapper.find('[data-emk-desktop-composer]').exists()).toBe(true)
+    expect(desktopWrapper.find('[data-emk-sidebar]').exists()).toBe(false)
+
+    // 点击“聊天信息”按钮按需展开右侧资料栏
+    await desktopWrapper.find('[data-emk-sidebar-toggle]').trigger('click')
+    await flushPromises()
     expect(desktopWrapper.find('[data-emk-sidebar]').exists()).toBe(true)
+
+    // 点击左侧 Rail 顶部个人头像触发 open-profile 事件
+    await desktopWrapper.find('[data-emk-open-profile]').trigger('click')
+    expect(desktopWrapper.emitted('open-profile')).toBeTruthy()
 
     // 在 KitHost 中发起 contact.addFlow，通过真实 RequestComposePage 步骤页提交
     const sentRequests: Array<{ userId: string; reason?: string }> = []

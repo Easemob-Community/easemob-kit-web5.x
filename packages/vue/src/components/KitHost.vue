@@ -5,17 +5,36 @@
     :data-emk-layout="resolvedLayout"
     :style="themeStyle"
   >
-    <!-- 桌面端四区布局（对齐 design/uikit-design.html W2/W3）：56px 深色 Rail + 264px 列表栏 + 聊天主区 + 268px 可折叠资料栏 -->
+    <!-- 桌面端布局（严格对齐用户提供的微信桌面参考图 1 & 图 2）：
+         1. 左侧 56px 深色 Rail（顶部个人头像可点编辑资料 + 消息 + 通讯录）
+         2. 264px 列表栏（消息页签：会话列表；通讯录页签：分组折叠树）
+         3. 主内容区：消息页签仅展示纯聊天区（资料栏默认折叠按需抽屉展开）；通讯录页签仅居中展示好友/群详情卡片或好友申请列表 -->
     <template v-if="resolvedLayout === 'desktop'">
       <!-- 1. 最左侧深色图标导航栏 -->
       <nav class="emk-rail" data-emk-rail aria-label="主导航">
-        <div class="emk-rail-logo" title="环信 UIKit">环</div>
+        <!-- 顶部个人头像入口（点击打开个人资料/昵称/头像/签名编辑） -->
+        <button
+          type="button"
+          class="emk-rail-profile-btn"
+          :title="`个人资料：${currentUserLabel}`"
+          data-emk-open-profile
+          @click="$emit('open-profile')"
+        >
+          <img
+            v-if="currentUserAvatar"
+            class="emk-rail-av-img"
+            :src="currentUserAvatar"
+            :alt="currentUserLabel"
+          />
+          <span v-else class="emk-rail-av">{{ currentUserInitial }}</span>
+        </button>
 
         <button
           type="button"
           class="emk-rail-btn"
           :class="{ 'is-active': activeTab === 'conversations' }"
           title="消息"
+          data-emk-tab-conversations
           @click="activeTab = 'conversations'"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -29,21 +48,19 @@
           class="emk-rail-btn"
           :class="{ 'is-active': activeTab === 'contacts' }"
           title="通讯录"
+          data-emk-tab-contacts
           @click="activeTab = 'contacts'"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="9" cy="8.5" r="3" />
             <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
             <path d="M16 6.2a3 3 0 0 1 0 5.6" />
-            <path d="M17.5 14.2a5 5 0 0 1 3 4.8" />
+            <path d="M17.5 14.2a5.5 5.5 0 0 1 3 4.8" />
           </svg>
         </button>
-
-        <div class="emk-rail-spacer" />
-        <div class="emk-rail-av" :title="currentUserLabel">{{ currentUserInitial }}</div>
       </nav>
 
-      <!-- 2. 会话 / 通讯录列 -->
+      <!-- 2. 左侧列表栏（264px） -->
       <aside class="emk-col-left">
         <ConversationListPage
           v-if="activeTab === 'conversations'"
@@ -53,27 +70,65 @@
           :emit-tap-intent="false"
           @select="onDesktopSelectConversation"
         />
-        <ContactsPage v-else :kit="kit" />
+        <ContactsPage
+          v-else
+          :kit="kit"
+          :desktop="true"
+          :selected-key="contactSelectedKey"
+          @select-contact="onSelectContact"
+          @select-group="onSelectGroup"
+          @select-requests="onSelectRequests"
+        />
       </aside>
 
-      <!-- 3. 中间聊天主区 -->
+      <!-- 3. 右侧主内容区：按当前页签分别渲染纯聊天区（图 1）或纯详情区（图 2） -->
       <main class="emk-col-center">
-        <ChatPage
-          v-if="activeConv"
-          :kit="kit"
-          :conversation-id="activeConv.conversationId"
-          :type="activeConv.type"
-          :title="activeConv.name || activeConv.conversationId"
-          :subtitle="activeConv.conversationId"
-          :desktop="true"
-          :sidebar-open="sidebarOpen"
-          @toggle-sidebar="sidebarOpen = !sidebarOpen"
-        />
-        <div v-else class="emk-center-empty">选择一个会话开始聊天</div>
+        <!-- 消息页签：右侧直接展示聊天主区 -->
+        <template v-if="activeTab === 'conversations'">
+          <ChatPage
+            v-if="activeConv"
+            :kit="kit"
+            :conversation-id="activeConv.conversationId"
+            :type="activeConv.type"
+            :title="activeConv.name || activeConv.conversationId"
+            :subtitle="activeConv.conversationId"
+            :desktop="true"
+            :sidebar-open="sidebarOpen"
+            @toggle-sidebar="sidebarOpen = !sidebarOpen"
+          />
+          <div v-else class="emk-center-empty">选择一个会话开始聊天</div>
+        </template>
+
+        <!-- 通讯录页签：右侧仅展示所选好友/群详情卡片或好友申请列表 -->
+        <template v-else>
+          <ContactRequestsPage
+            v-if="contactDetail?.kind === 'requests'"
+            :kit="kit"
+          />
+          <UserProfilePage
+            v-else-if="contactDetail?.kind === 'user'"
+            :kit="kit"
+            :user-id="contactDetail.id"
+            :embedded="true"
+            @send-message="onStartSingleChat"
+          />
+          <GroupDetailPage
+            v-else-if="contactDetail?.kind === 'group'"
+            :kit="kit"
+            :group-id="contactDetail.id"
+            :embedded="true"
+            @send-message="onStartGroupChat"
+          />
+          <div v-else class="emk-center-empty">选择左侧联系人或群聊查看详情</div>
+        </template>
       </main>
 
-      <!-- 4. 右侧可折叠聊天信息 / 群资料栏 -->
-      <aside v-if="activeConv && sidebarOpen" class="emk-col-right" data-emk-sidebar>
+      <!-- 可按需展开的聊天信息抽屉栏（仅在消息页签主动点击“聊天信息”时显示，默认关闭） -->
+      <aside
+        v-if="activeTab === 'conversations' && activeConv && sidebarOpen"
+        class="emk-col-right"
+        data-emk-sidebar
+      >
         <div class="emk-side-head">
           <span>{{ activeConv.type === ConversationType.Group ? '群资料' : '聊天信息' }}</span>
           <button
@@ -132,7 +187,7 @@
       </nav>
     </template>
 
-    <!-- 导航栈顶层页面（移动端目的地页或任意端的流程步骤弹窗） -->
+    <!-- 导航栈顶层页面（移动端目的地页或桌面端居中流程弹窗） -->
     <div
       v-if="topFrame"
       class="emk-stack-overlay"
@@ -162,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-// KitHost：挂载导航适配层、设计稿 W2/W3 桌面四区布局与移动端单栏布局
+// KitHost：挂载导航适配层、微信风格桌面双页签布局（消息纯聊天区 / 通讯录纯详情区）与移动端单栏布局
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ConversationType,
@@ -178,8 +233,15 @@ import ActionSheet from './ActionSheet.vue'
 import ConversationListPage from '../pages/ConversationListPage.vue'
 import ChatPage from '../pages/ChatPage.vue'
 import ContactsPage from '../pages/ContactsPage.vue'
+import ContactRequestsPage from '../pages/ContactRequestsPage.vue'
 import UserProfilePage from '../pages/UserProfilePage.vue'
 import GroupDetailPage from '../pages/GroupDetailPage.vue'
+
+type ContactDetailState =
+  | { kind: 'requests' }
+  | { kind: 'user'; id: string }
+  | { kind: 'group'; id: string }
+  | null
 
 const props = withDefaults(
   defineProps<{
@@ -189,6 +251,7 @@ const props = withDefaults(
     themeMode?: 'light' | 'dark'
     autoLoad?: boolean
     currentUser?: string
+    currentUserAvatar?: string
   }>(),
   {
     kit: () => defaultKit,
@@ -197,15 +260,22 @@ const props = withDefaults(
     themeMode: 'light',
     autoLoad: true,
     currentUser: '我',
+    currentUserAvatar: '',
   }
 )
+
+defineEmits<{
+  (e: 'open-profile'): void
+}>()
 
 const navAdapter = props.adapter ?? createVueNavAdapter()
 const viewportMode = useViewportMode()
 const conversations = useConversations(props.kit)
 const activeTab = ref<'conversations' | 'contacts'>('conversations')
 const activeConv = ref<Conversation | null>(null)
-const sidebarOpen = ref(true)
+const contactDetail = ref<ContactDetailState>(null)
+// 默认折叠右侧资料栏，点击会话后直接展示干净的聊天主区（参考图 1）
+const sidebarOpen = ref(false)
 
 const resolvedLayout = computed<'mobile' | 'desktop'>(() =>
   props.layout === 'auto' ? viewportMode.value : props.layout
@@ -213,7 +283,6 @@ const resolvedLayout = computed<'mobile' | 'desktop'>(() =>
 
 const themeStyle = computed(() => buildThemeStyle(props.themeMode, props.kit.theme.get()))
 
-/** 总未读数（免打扰会话不计入红点角标） */
 const totalUnread = computed(() =>
   conversations.value.reduce((sum, c) => sum + (c.isMuted ? 0 : c.unreadCount), 0)
 )
@@ -221,12 +290,17 @@ const totalUnread = computed(() =>
 const currentUserLabel = computed(() => props.currentUser || '我')
 const currentUserInitial = computed(() => currentUserLabel.value.slice(0, 1).toUpperCase())
 
+const contactSelectedKey = computed(() => {
+  if (!contactDetail.value) return ''
+  if (contactDetail.value.kind === 'requests') return 'requests'
+  return `${contactDetail.value.kind}:${contactDetail.value.id}`
+})
+
 const topFrame = computed(() => {
   const frames = navAdapter.state.frames
   return frames.length > 0 ? frames[frames.length - 1] : null
 })
 
-// 从移动端切换到桌面端时，若栈顶是全屏 chat 帧则自动关闭，避免遮挡桌面三栏
 watch(resolvedLayout, (mode) => {
   if (mode === 'desktop' && topFrame.value?.descriptor.type === PageIds.chat) {
     navAdapter.popToBase()
@@ -243,6 +317,49 @@ function onDesktopSelectConversation(conv: Conversation): void {
 
 function onMobileSelectConversation(conv: Conversation): void {
   activeConv.value = conv
+}
+
+function onSelectContact(userId: string): void {
+  contactDetail.value = { kind: 'user', id: userId }
+}
+
+function onSelectGroup(groupId: string): void {
+  contactDetail.value = { kind: 'group', id: groupId }
+}
+
+function onSelectRequests(): void {
+  contactDetail.value = { kind: 'requests' }
+}
+
+function onStartSingleChat(userId: string): void {
+  const user = props.kit.getUserSnapshot(userId)
+  activeConv.value = {
+    conversationId: userId,
+    type: ConversationType.Single,
+    unreadCount: 0,
+    lastMessageAt: Date.now(),
+    isPinned: false,
+    isMuted: false,
+    name: user?.nickname || userId,
+    avatarUrl: user?.avatarUrl,
+  }
+  activeTab.value = 'conversations'
+  sidebarOpen.value = false
+}
+
+function onStartGroupChat(groupId: string): void {
+  const group = props.kit.getGroupSnapshot(groupId)
+  activeConv.value = {
+    conversationId: groupId,
+    type: ConversationType.Group,
+    unreadCount: 0,
+    lastMessageAt: Date.now(),
+    isPinned: false,
+    isMuted: false,
+    name: group?.name || groupId,
+  }
+  activeTab.value = 'conversations'
+  sidebarOpen.value = false
 }
 
 onMounted(() => {
@@ -277,7 +394,7 @@ onUnmounted(() => {
   flex-direction: column;
 }
 
-/* 1. 左侧 56px 深色图标导航栏（对齐设计稿 .w-rail） */
+/* 1. 左侧 56px 深色图标导航栏（个人头像在顶部，参考图 1 & 图 2） */
 .emk-rail {
   width: 56px;
   flex: none;
@@ -285,26 +402,38 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 14px 0 12px;
 }
-.emk-rail-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--emk-brand, #0e8a78);
-  color: #ffffff;
+.emk-rail-profile-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.emk-rail-av,
+.emk-rail-av-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
+}
+.emk-rail-av {
+  background: var(--emk-brand, #0e8a78);
+  color: #ffffff;
+  font-size: 14px;
   font-weight: 700;
-  font-size: 15px;
-  margin-bottom: 8px;
+}
+.emk-rail-av-img {
+  object-fit: cover;
 }
 .emk-rail-btn {
   width: 36px;
   height: 36px;
   border: none;
-  border-radius: 11px;
+  border-radius: 10px;
   background: transparent;
   color: #7c8a86;
   display: grid;
@@ -317,7 +446,7 @@ onUnmounted(() => {
 }
 .emk-rail-btn.is-active {
   background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  color: #3cc5ae;
 }
 .emk-rail-btn.is-active::before {
   content: '';
@@ -345,20 +474,6 @@ onUnmounted(() => {
   place-items: center;
   border: 1.5px solid #16201e;
 }
-.emk-rail-spacer {
-  flex: 1;
-}
-.emk-rail-av {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--emk-brand, #0e8a78);
-  color: #ffffff;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 600;
-}
 
 /* 2. 会话 / 通讯录列（264px） */
 .emk-col-left {
@@ -371,7 +486,7 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-/* 3. 中间聊天主区 */
+/* 3. 主内容区（消息纯聊天区 / 通讯录纯详情区） */
 .emk-col-center {
   flex: 1;
   min-width: 0;
@@ -387,7 +502,7 @@ onUnmounted(() => {
   font-size: 14px;
 }
 
-/* 4. 右侧可折叠资料栏（268px） */
+/* 4. 按需展开的聊天信息抽屉栏（268px） */
 .emk-col-right {
   width: 268px;
   flex: none;
