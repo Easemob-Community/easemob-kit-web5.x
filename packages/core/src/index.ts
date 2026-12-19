@@ -59,6 +59,8 @@ export type {
 
 export {
   setupDataLayer,
+  registerLocalFile,
+  getLocalFile,
   type SdkClientLike,
   type SdkConversationLike,
   type SdkMessageLike,

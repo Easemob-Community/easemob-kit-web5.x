@@ -140,6 +140,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ActionListIds,
+  ComposerPlusActions,
   ConversationType,
   defaultKit,
   Intents,
@@ -195,14 +196,16 @@ const headerActions = computed(() =>
   })
 )
 
-/** 桌面输入区上方常用工具快捷入口（取加号面板前 5 项，其余收进“＋ 更多”） */
+/** 桌面输入区上方常用工具快捷入口：Web 无拍照，过滤 camera，保留图片、视频、文件、位置、名片 */
 const quickTools = computed(() =>
   props.kit.actions
     .get(ActionListIds.composerPlus, {
       conversationId: props.conversationId,
       type: props.type,
     })
+    .filter((a) => a.id !== ComposerPlusActions.camera)
     .slice(0, 5)
+    .map((a) => (a.id === ComposerPlusActions.image ? { ...a, label: '图片' } : a))
 )
 
 function openCurrent(): void {

@@ -2,6 +2,16 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.8] - 2026-12-19
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-19
+- **修改版本**：0.1.8
+- **修改内容**：
+  - 新增浏览器原生文件选择器（`packages/vue/src/browser-media.ts`）：支持图片（仅 `image/*`）、视频（仅 `video/*`）、文件（任意类型）选择，选中后缓存原始 `File` 对象供 `easemob-websdk` 5.x 上传并发送对应类型的环信消息（`createImageMessage` / `createVideoMessage` / `createFileMessage`）。
+  - 桌面聊天页快捷工具栏移除 Web 不支持的“拍摄”，保留图片、视频、文件、位置、名片。
+  - 加固 `KitHost` 弹窗关闭能力：支持点击半透明遮罩或按 `Esc` 键关闭顶层弹窗，未注册页面兜底显示可关闭提示，彻底避免弹窗卡死。
+
 ## [0.1.7] - 2026-12-19
 
 - **修改人**：dujiepeng

@@ -452,6 +452,19 @@ function isModerationRejectedError(err: unknown): boolean {
   return false
 }
 
+/** 浏览器本地 File 对象缓存表：将 blob URL（localPath）映射回原始 File，供 SDK 上传使用 */
+const localFileRegistry = new Map<string, unknown>()
+
+/** 登记本地路径对应的原始 File/Blob 对象（由 @emkit/vue 文件选择器调用） */
+export function registerLocalFile(localPath: string, file: unknown): void {
+  localFileRegistry.set(localPath, file)
+}
+
+/** 按本地路径取回原始 File/Blob 对象 */
+export function getLocalFile(localPath?: string): unknown {
+  return localPath ? localFileRegistry.get(localPath) : undefined
+}
+
 /** 按数据层约定排序消息：已确认消息按 timestamp 升序（同时间戳按 messageId），sending 消息排在末尾 */
 function sortMessages(list: Message[]): Message[] {
   return list.slice().sort((a, b) => {
@@ -904,41 +917,59 @@ export function setupDataLayer(
       })
     }
     if (msg.type === MessageType.Image && cm?.createImageMessage) {
+      const localFile = getLocalFile(msg.attachment?.localPath)
       return cm.createImageMessage({
         conversationId: msg.conversationId,
         conversationType,
-        file: msg.attachment?.localPath,
-        url: msg.attachment?.remoteUrl,
+        data: localFile,
+        originalUrl: msg.attachment?.remoteUrl,
+        filename: msg.attachment?.fileName,
+        filetype: msg.attachment?.mimeType,
+        fileLength: msg.attachment?.sizeBytes,
+        width: msg.attachment?.width,
+        height: msg.attachment?.height,
         ext,
       })
     }
     if (msg.type === MessageType.Video && cm?.createVideoMessage) {
+      const localFile = getLocalFile(msg.attachment?.localPath)
       return cm.createVideoMessage({
         conversationId: msg.conversationId,
         conversationType,
-        file: msg.attachment?.localPath,
-        url: msg.attachment?.remoteUrl,
-        duration: msg.attachment?.durationMs ? Math.round(msg.attachment.durationMs / 1000) : undefined,
+        data: localFile,
+        originalUrl: msg.attachment?.remoteUrl,
+        filename: msg.attachment?.fileName,
+        filetype: msg.attachment?.mimeType,
+        fileLength: msg.attachment?.sizeBytes,
+        duration: msg.attachment?.durationMs ? Math.max(1, Math.round(msg.attachment.durationMs / 1000)) : 1,
         ext,
       })
     }
     if (msg.type === MessageType.Voice && cm?.createVoiceMessage) {
+      const localFile = getLocalFile(msg.attachment?.localPath)
       return cm.createVoiceMessage({
         conversationId: msg.conversationId,
         conversationType,
-        file: msg.attachment?.localPath,
-        url: msg.attachment?.remoteUrl,
-        duration: msg.attachment?.durationMs ? Math.round(msg.attachment.durationMs / 1000) : undefined,
+        data: localFile,
+        originalUrl: msg.attachment?.remoteUrl,
+        filename: msg.attachment?.fileName,
+        filetype: msg.attachment?.mimeType,
+        fileLength: msg.attachment?.sizeBytes,
+        duration: msg.attachment?.durationMs ? Math.max(1, Math.round(msg.attachment.durationMs / 1000)) : 1,
         ext,
       })
     }
     if (msg.type === MessageType.File && cm?.createFileMessage) {
+      const localFile = getLocalFile(msg.attachment?.localPath)
       return cm.createFileMessage({
         conversationId: msg.conversationId,
         conversationType,
-        file: msg.attachment?.localPath,
+        data: localFile,
+        originalUrl: msg.attachment?.remoteUrl,
         filename: msg.attachment?.fileName,
-        url: msg.attachment?.remoteUrl,
+        filetype: msg.attachment?.mimeType,
+        fileSize: msg.attachment?.sizeBytes,
+        fileLength: msg.attachment?.sizeBytes,
         ext,
       })
     }
@@ -1087,10 +1118,29 @@ export function setupDataLayer(
       const ack = await client.chatManager.sendMessage(sdkMsg)
       // 严禁改写 SDK 消息 id，一律从发送确认回调结果中读取服务端 id
       const serverId = ack?.msgServerId || localId
+      const ackBody = (ack?.body ?? {}) as Record<string, unknown>
+      const mergedAttachment = sendingMsg.attachment
+        ? {
+            ...sendingMsg.attachment,
+            remoteUrl:
+              typeof ackBody.url === 'string'
+                ? ackBody.url
+                : typeof ackBody.originalUrl === 'string'
+                  ? ackBody.originalUrl
+                  : sendingMsg.attachment.remoteUrl,
+            thumbnailUrl:
+              typeof ackBody.thumb === 'string'
+                ? ackBody.thumb
+                : typeof ackBody.thumbnailUrl === 'string'
+                  ? ackBody.thumbnailUrl
+                  : sendingMsg.attachment.thumbnailUrl,
+          }
+        : undefined
       const confirmed: Message = {
         ...sendingMsg,
         messageId: serverId,
         localId,
+        attachment: mergedAttachment,
         timestamp: typeof ack?.timestamp === 'number' ? ack.timestamp : sendingMsg.timestamp,
         status: MessageStatus.Sent,
       }

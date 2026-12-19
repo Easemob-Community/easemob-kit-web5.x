@@ -187,22 +187,28 @@
       </nav>
     </template>
 
-    <!-- 导航栈顶层页面（移动端目的地页或桌面端居中流程弹窗） -->
+    <!-- 导航栈顶层页面（移动端目的地页或桌面端居中流程弹窗，点击遮罩或按 Esc 均可关闭） -->
     <div
       v-if="topFrame"
       class="emk-stack-overlay"
       :class="{ 'is-modal': resolvedLayout === 'desktop' }"
       :data-emk-frame-type="topFrame.descriptor.type"
+      @click.self="topFrame.back()"
     >
       <div class="emk-stack-inner">
         <component
           :is="resolveFrameComponent(topFrame.descriptor.type)"
+          v-if="resolveFrameComponent(topFrame.descriptor.type)"
           v-bind="topFrame.descriptor.props"
           :kit="kit"
           :show-back="true"
           @complete="topFrame.complete"
           @back="topFrame.back"
         />
+        <div v-else class="emk-fallback-modal">
+          <p>当前环境暂不支持该操作（{{ topFrame.descriptor.type }}）</p>
+          <button type="button" class="emk-fallback-close" @click="topFrame.back()">关闭</button>
+        </div>
       </div>
     </div>
 
@@ -308,7 +314,13 @@ watch(resolvedLayout, (mode) => {
 })
 
 function resolveFrameComponent(pageType: string): unknown {
-  return props.kit.pages.resolve(pageType) ?? 'div'
+  return props.kit.pages.resolve(pageType) ?? null
+}
+
+function handleKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && topFrame.value) {
+    topFrame.value.back()
+  }
 }
 
 function onDesktopSelectConversation(conv: Conversation): void {
@@ -365,9 +377,15 @@ function onStartGroupChat(groupId: string): void {
 onMounted(() => {
   props.kit.setAdapter(navAdapter)
   navAdapter.installPopstate()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', handleKeydown)
+  }
 })
 
 onUnmounted(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', handleKeydown)
+  }
   navAdapter.uninstallPopstate()
   if (props.kit.getAdapter() === navAdapter) {
     props.kit.setAdapter(null)
@@ -592,5 +610,22 @@ onUnmounted(() => {
   overflow: hidden;
   box-shadow: 0 18px 42px rgba(16, 36, 32, 0.24);
   background: var(--emk-surface, #ffffff);
+}
+.emk-fallback-modal {
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  font-size: 14px;
+}
+.emk-fallback-close {
+  padding: 7px 18px;
+  border: none;
+  border-radius: 8px;
+  background: var(--emk-brand, #0e8a78);
+  color: #ffffff;
+  cursor: pointer;
 }
 </style>

@@ -12,6 +12,7 @@ import {
   type Kit,
 } from '@emkit/core'
 
+import { pickBrowserFile, pickBrowserImages, pickBrowserVideo } from './browser-media'
 import TextBubble from './renderers/TextBubble.vue'
 import MediaBubble from './renderers/MediaBubble.vue'
 import LocationBubble from './renderers/LocationBubble.vue'
@@ -54,6 +55,9 @@ export function createVueBuiltinUi(): BuiltinUiBindings {
     videoRenderer: MediaBubble,
     voiceRenderer: MediaBubble,
     textRenderer: TextBubble,
+    pickImage: pickBrowserImages,
+    pickVideo: pickBrowserVideo,
+    pickFile: pickBrowserFile,
   }
 }
 
