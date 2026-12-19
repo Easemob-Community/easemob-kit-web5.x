@@ -2,6 +2,14 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.7] - 2026-12-19
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-19
+- **修改版本**：0.1.7
+- **修改内容**：
+  - 修复好友申请附言收发字段映射：`easemob-websdk` 5.x 的 `contactManager.addContact` 与 `onContactInvited` 事件均使用 `message` 字段承载申请理由（此前误用 `reason`），同时在收到好友申请时同步提取 `payload.userInfo` 的昵称与头像。
+
 ## [0.1.6] - 2026-12-19
 
 - **修改人**：dujiepeng

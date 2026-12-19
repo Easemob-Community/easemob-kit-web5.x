@@ -363,12 +363,18 @@ describe('@emkit/core 数据层', () => {
     await mock.getHandlers()?.onTokenWillExpire?.()
     expect(mock.renewedTokens).toEqual(['token_for_me'])
 
-    // 同一人的多次好友申请只保留最新一条
-    mock.getHandlers()?.onContactInvited?.({ from: 'bob', reason: 'first', timestamp: 100 })
-    mock.getHandlers()?.onContactInvited?.({ from: 'bob', reason: 'second', timestamp: 200 })
+    // 同一人的多次好友申请只保留最新一条（兼容 easemob-websdk 5.x 的 message 字段与 userInfo）
+    mock.getHandlers()?.onContactInvited?.({ from: 'bob', message: 'first', timestamp: 100 })
+    mock.getHandlers()?.onContactInvited?.({
+      from: 'bob',
+      message: '你好，我是 Bob',
+      timestamp: 200,
+      userInfo: { userId: 'bob', nickname: 'Bob 昵称' },
+    })
     const reqs = kit.getContactRequestsSnapshot()
     expect(reqs.length).toBe(1)
-    expect(reqs[0].reason).toBe('second')
+    expect(reqs[0].reason).toBe('你好，我是 Bob')
+    expect(reqs[0].nickname).toBe('Bob 昵称')
     expect(reqs[0].status).toBe(ContactRequestStatus.Pending)
 
     await kit.run(Ops.contactAcceptRequest, { userId: 'bob' })

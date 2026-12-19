@@ -150,7 +150,14 @@ export interface SdkEventHandlersLike {
   onMessageRecalled?: (payload: { messageId?: string; msgServerId?: string; conversationId?: string }) => void
   onConversationListUpdate?: (payload: { items: readonly SdkConversationLike[] }) => void
   onSyncDataFinished?: (payload?: { dataType?: string; status?: string }) => void
-  onContactInvited?: (payload: { from?: string; userId?: string; reason?: string; timestamp?: number }) => void
+  onContactInvited?: (payload: {
+    from?: string
+    userId?: string
+    message?: string
+    reason?: string
+    timestamp?: number
+    userInfo?: { userId?: string; nickname?: string; avatarUrl?: string }
+  }) => void
   onContactAdded?: (payload: { userId?: string; from?: string }) => void
   onContactDeleted?: (payload: { userId?: string; from?: string }) => void
 }
@@ -203,7 +210,7 @@ export interface SdkClientLike {
   }
   contactManager?: {
     getContacts?(): readonly (SdkContactLike | string)[] | Promise<readonly (SdkContactLike | string)[]>
-    addContact?(params: { userId: string; reason?: string }): Promise<void>
+    addContact?(params: { userId: string; message?: string; reason?: string }): Promise<void>
     deleteContact?(params: { userId: string }): Promise<void>
     acceptContactInvite?(params: { userId: string }): Promise<void>
     declineContactInvite?(params: { userId: string }): Promise<void>
@@ -815,11 +822,22 @@ export function setupDataLayer(
     onContactInvited(payload) {
       const userId = payload?.from ?? payload?.userId
       if (!userId) return
+      // easemob-websdk 5.x 邀请附言字段为 message（兼容 Mock 的 reason）
+      const reason = payload.message ?? payload.reason
       const req: ContactRequest = {
         userId,
-        reason: payload.reason,
+        nickname: payload.userInfo?.nickname,
+        avatarUrl: payload.userInfo?.avatarUrl,
+        reason,
         timestamp: payload.timestamp ?? Date.now(),
         status: ContactRequestStatus.Pending,
+      }
+      if (payload.userInfo) {
+        upsertUser({
+          userId,
+          nickname: payload.userInfo.nickname,
+          avatarUrl: payload.userInfo.avatarUrl,
+        })
       }
       // 同一人的多次申请只保留最新一条
       contactRequests.set(userId, req)
@@ -1207,7 +1225,12 @@ export function setupDataLayer(
   )
 
   kit.registerBuiltin<ContactSendRequestInput, void>(Ops.contactSendRequest, async (input) => {
-    await client?.contactManager?.addContact?.({ userId: input.userId, reason: input.reason })
+    // easemob-websdk 5.x addContact 使用 message 字段承载申请附言
+    await client?.contactManager?.addContact?.({
+      userId: input.userId,
+      message: input.reason,
+      reason: input.reason,
+    })
   })
 
   kit.registerBuiltin<void, ContactLoadRequestsOutput>(Ops.contactLoadRequests, async () => {
