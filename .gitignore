@@ -1,5 +1,8 @@
 node_modules/
 dist/
+demo/node_modules/
+demo/dist/
+demo/.env
 coverage/
 *.log
 .DS_Store

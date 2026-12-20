@@ -9,6 +9,8 @@
   "scripts": {
     "build:vue": "npm --workspace packages/vue run build",
     "pack:vue": "npm run build:vue && npm pack --workspace packages/vue",
+    "dev:demo": "npm --prefix demo run dev",
+    "build:demo": "npm run build:vue && npm --prefix demo run build",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"

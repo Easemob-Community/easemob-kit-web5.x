@@ -12,6 +12,7 @@
 - [环境与依赖要求](#环境与依赖要求)
 - [安装与集成方式](#安装与集成方式)
 - [5 分钟快速上手](#5-分钟快速上手)
+- [运行本仓库 Demo 与配套 AppServer](#运行本仓库-demo-与配套-appserver)
 - [布局与导航集成](#布局与导航集成)
 - [事件监听与宿主反馈](#事件监听与宿主反馈)
 - [常见问题排障](#常见问题排障)
@@ -301,6 +302,62 @@ function handleOpenProfile(): void {
 ```
 
 > 如果宿主选择绕过 `kit.login` 直接调用环信 SDK 登录，`@emkit/core` 也会通过监听 SDK 连接与同步事件自动开始同步数据。
+
+---
+
+## 运行本仓库 Demo 与配套 AppServer
+
+本仓库内置了完整的 Vue 3 集成示例工程 [`demo/`](./demo/)（演示真实 SDK 初始化、登录/注册、离线预览、双布局/双主题切换、加号面板扩展、业务搜索覆写与静态地图位置卡片），可直接本地启动体验。
+
+### 1. 启动本仓库 `demo/`
+
+在 `easemob-uikit-web5.x` 仓库根目录依次执行：
+
+```bash
+# 1. 构建本地 @emkit/vue 产物
+npm run build:vue
+
+# 2. 安装 demo 依赖（已通过 file:../packages/vue 关联本地 @emkit/vue）
+npm --prefix demo install
+
+# 3. （可选）按需配置 demo 环境变量，默认连接 http://localhost:3000
+cp demo/.env.example demo/.env
+
+# 4. 启动开发服务器（默认监听 http://localhost:5173）
+npm run dev:demo
+
+# 如需验证生产构建，可执行：
+npm run build:demo
+```
+
+> 若暂未启动服务端，也可在登录页点击「离线预览」直接体验本地 UI 与交互效果。
+
+### 2. 配套 AppServer：`server-demo`
+
+真实账号登录与业务扩展演示配套使用开源示例服务端仓库：**[`https://github.com/Easemob-Community/server-demo`](https://github.com/Easemob-Community/server-demo)**。
+
+**提供的核心能力**：
+- **账号注册与登录**：维护业务账号体系并自动在环信侧完成 IM 用户创建；
+- **环信 5.x Token 下发与续期**：为客户端 `tokenProvider` 签发与刷新用户级 IM Token；
+- **用户资料与搜索**：提供业务侧昵称/头像资料查询与模糊搜索接口（供 Demo 演示 `Ops.contactSearchUser` 覆写）；
+- **模拟静态地图接口（`/api/mock-map`）**：提供免第三方地图 Key 的本地 SVG 静态地图预览图，用于演示位置消息卡片自定义渲染。
+
+**3 步本地启动方式**：
+
+```bash
+git clone https://github.com/Easemob-Community/server-demo.git
+cd server-demo
+
+# 第 1 步：复制环境变量模板
+cp .env.example .env
+
+# 第 2 步：编辑 .env，填写你的环信 AppKey、Client ID、Client Secret 与 REST 地址（EASEMOB_REST_BASE）
+
+# 第 3 步：安装依赖并启动（默认监听 http://localhost:3000）
+npm install && npm run dev
+```
+
+启动后，`demo/` 的 Vite 开发代理会自动将 `/api/*` 请求转发至 `http://localhost:3000`（可通过 `demo/.env` 中的 `VITE_APP_SERVER_BASE` 调整）。
 
 ---
 
