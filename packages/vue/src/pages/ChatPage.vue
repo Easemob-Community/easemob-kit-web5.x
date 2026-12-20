@@ -34,7 +34,16 @@
       </slot>
     </header>
 
-    <div class="emk-chat-messages">
+    <!-- 聊天页顶部横幅插槽区（如 builtin.pin 的置顶消息横幅，多插件有序叠加） -->
+    <div class="emk-chat-banner-slot" data-emk-slot="chat.banner">
+      <SlotOutlet
+        :slot-id="SlotIds.chatBanner"
+        :kit="kit"
+        :slot-props="{ conversationId, type }"
+      />
+    </div>
+
+    <div ref="messagesContainerRef" class="emk-chat-messages">
       <div class="emk-load-more-wrap">
         <button type="button" class="emk-load-more-btn" @click="onLoadHistory">加载更多历史消息</button>
       </div>
@@ -47,12 +56,70 @@
         >
           <span class="emk-time-divider-pill">{{ formatDividerTime(msg) }}</span>
         </div>
-        <MessageBubble :message="msg" :kit="kit" />
+        <MessageBubble
+          :message="msg"
+          :kit="kit"
+          :multi-select="multiSelectMode"
+          :selected="selectedIds.has(msg.messageId)"
+          :highlighted="highlightedMessageId === msg.messageId"
+          @toggle-select="toggleSelectMessage"
+        />
       </template>
     </div>
 
+    <!-- 多选态底部操作栏：支持逐条转发、合并转发、批量删除与取消多选 -->
+    <div v-if="multiSelectMode" class="emk-multiselect-bar" data-emk-multiselect-bar>
+      <span class="emk-multiselect-count">已选 {{ selectedIds.size }} 条</span>
+      <div class="emk-multiselect-actions">
+        <button
+          type="button"
+          class="emk-ms-btn"
+          data-emk-ms-forward
+          :disabled="selectedIds.size === 0"
+          @click="onMultiForward(false)"
+        >
+          逐条转发
+        </button>
+        <button
+          type="button"
+          class="emk-ms-btn"
+          data-emk-ms-combine
+          :disabled="selectedIds.size === 0"
+          @click="onMultiForward(true)"
+        >
+          合并转发
+        </button>
+        <button
+          type="button"
+          class="emk-ms-btn is-danger"
+          data-emk-ms-delete
+          :disabled="selectedIds.size === 0"
+          @click="onMultiDelete"
+        >
+          批量删除
+        </button>
+        <button
+          type="button"
+          class="emk-ms-btn"
+          data-emk-ms-cancel
+          @click="exitMultiSelect"
+        >
+          取消
+        </button>
+      </div>
+    </div>
+
+    <!-- 输入栏上方插槽区（如 builtin.quote 的引用预览条、builtin.edit 的编辑条，多插件有序叠加） -->
+    <div v-if="!multiSelectMode" class="emk-composer-top-slot" data-emk-slot="composer.top">
+      <SlotOutlet
+        :slot-id="SlotIds.composerTop"
+        :kit="kit"
+        :slot-props="{ conversationId, type }"
+      />
+    </div>
+
     <!-- 桌面模式：工具栏 + 多行底对齐输入行（语音/textarea/emoji/加号） + 底部提示与发送按钮 -->
-    <div v-if="desktop" class="emk-desktop-composer" data-emk-desktop-composer>
+    <div v-if="!multiSelectMode && desktop" class="emk-desktop-composer" data-emk-desktop-composer>
       <slot name="composer">
         <div class="emk-desktop-tools">
           <button
@@ -145,7 +212,7 @@
     </div>
 
     <!-- 移动模式：统一图标尺寸 + 多行自动撑高 textarea + 左右图标按钮底对齐 -->
-    <div v-else class="emk-chat-composer emk-composer-row" data-emk-composer-row>
+    <div v-else-if="!multiSelectMode" class="emk-chat-composer emk-composer-row" data-emk-composer-row>
       <slot name="composer">
         <button
           type="button"
@@ -231,8 +298,17 @@
       </button>
     </div>
 
+    <!-- 输入栏下方插槽区（多插件有序叠加） -->
+    <div v-if="!multiSelectMode" class="emk-composer-bottom-slot" data-emk-slot="composer.bottom">
+      <SlotOutlet
+        :slot-id="SlotIds.composerBottom"
+        :kit="kit"
+        :slot-props="{ conversationId, type }"
+      />
+    </div>
+
     <PlusPanel
-      v-if="plusOpen"
+      v-if="plusOpen && !multiSelectMode"
       :kit="kit"
       :payload="{ conversationId, type }"
       @action-performed="plusOpen = false"
@@ -248,18 +324,22 @@ import {
   ComposerPlusActions,
   ConversationType,
   defaultKit,
+  EventNames,
   FlowNames,
+  formatMessagePreview,
   Intents,
   MessageDirection,
   MessageStatus,
   MessageType,
   Ops,
+  SlotIds,
   type Kit,
   type Message,
 } from '@emkit/core'
 import { useMessages } from '../composables'
 import MessageBubble from '../components/MessageBubble.vue'
 import PlusPanel from '../components/PlusPanel.vue'
+import SlotOutlet from '../components/SlotOutlet.vue'
 import { formatMessageTimeGroup, shouldShowTimeDivider } from '../utils/message-format'
 
 const props = withDefaults(
@@ -298,6 +378,93 @@ const emojiOpen = ref(false)
 // 移动端与桌面端多行输入框 DOM 引用，用于随内容自动撑高
 const mobileTextareaRef = ref<HTMLTextAreaElement | null>(null)
 const desktopTextareaRef = ref<HTMLTextAreaElement | null>(null)
+// 消息列表滚动容器引用，用于按 messageId 平滑定位
+const messagesContainerRef = ref<HTMLElement | null>(null)
+// 当前高亮消息 ID 与高亮清除定时器
+const highlightedMessageId = ref<string | null>(null)
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
+// 多选模式状态与已选消息 ID 集合
+const multiSelectMode = ref(false)
+const selectedIds = ref<Set<string>>(new Set())
+// 自定义事件取消订阅函数
+let unsubscribeCustomEvents: (() => void) | null = null
+
+/** 平滑滚动到指定消息并短暂高亮 2 秒（供引用点击跳转、置顶列表点击跳转复用） */
+function scrollToMessage(messageId: string): void {
+  if (!messageId) return
+  highlightedMessageId.value = messageId
+  if (highlightTimer) clearTimeout(highlightTimer)
+  highlightTimer = setTimeout(() => {
+    highlightedMessageId.value = null
+    highlightTimer = null
+  }, 2000)
+  void nextTick(() => {
+    const container = messagesContainerRef.value
+    if (!container) return
+    const targetEl = container.querySelector(`[data-message-id="${messageId}"]`) as HTMLElement | null
+    if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  })
+}
+
+/** 切换多选模式下指定消息的勾选状态 */
+function toggleSelectMessage(messageId: string): void {
+  const next = new Set(selectedIds.value)
+  if (next.has(messageId)) {
+    next.delete(messageId)
+  } else {
+    next.add(messageId)
+  }
+  selectedIds.value = next
+}
+
+/** 退出多选模式并清空已选集合 */
+function exitMultiSelect(): void {
+  multiSelectMode.value = false
+  selectedIds.value = new Set()
+}
+
+/** 多选操作：逐条转发或合并转发 */
+async function onMultiForward(combine: boolean): Promise<void> {
+  const orderedIds = messages.value
+    .filter((m) => selectedIds.value.has(m.messageId))
+    .map((m) => m.messageId)
+  if (orderedIds.length === 0) return
+  if (combine) {
+    const selectedMsgs = messages.value.filter((m) => selectedIds.value.has(m.messageId))
+    const title = props.type === ConversationType.Group
+      ? `${props.title || props.conversationId} 的聊天记录`
+      : `与 ${props.title || props.conversationId} 的聊天记录`
+    const summary = selectedMsgs
+      .slice(0, 4)
+      .map((m) => `${m.from}: ${formatMessagePreview(m)}`)
+      .join('\n')
+    await props.kit.runFlow(FlowNames.messageForwardCombineFlow, {
+      messageIds: orderedIds,
+      title,
+      summary,
+    })
+  } else {
+    await props.kit.runFlow(FlowNames.messageForwardFlow, {
+      messageIds: orderedIds,
+    })
+  }
+  exitMultiSelect()
+}
+
+/** 多选操作：批量删除已选消息 */
+async function onMultiDelete(): Promise<void> {
+  const ids = Array.from(selectedIds.value)
+  for (const id of ids) {
+    try {
+      await props.kit.run(Ops.messageDelete, { messageId: id })
+    } catch {
+      // 单条删除失败继续删除其余选中消息
+    }
+  }
+  exitMultiSelect()
+}
 
 /** 按当前输入内容动态调整 textarea 高度（移动端 36~112px，桌面端 52~160px） */
 function syncTextareaHeight(): void {
@@ -400,11 +567,20 @@ function openCurrent(): void {
       })
       .catch(() => {})
   }
+  // 静默加载会话置顶消息列表，供置顶横幅实时展示
+  void props.kit
+    .run(Ops.messageLoadPinned, {
+      conversationId: props.conversationId,
+      type: props.type,
+    })
+    .catch(() => {})
 }
 
 watch(
   () => [props.type, props.conversationId] as const,
   ([nextType, nextId], oldVal) => {
+    // 切换会话时退出多选态
+    exitMultiSelect()
     if (oldVal) {
       props.kit.closeConversation(oldVal[0], oldVal[1])
     }
@@ -419,12 +595,51 @@ watch(
           })
           .catch(() => {})
       }
+      void props.kit
+        .run(Ops.messageLoadPinned, {
+          conversationId: nextId,
+          type: nextType,
+        })
+        .catch(() => {})
     }
   }
 )
 
-onMounted(openCurrent)
+onMounted(() => {
+  openCurrent()
+  // 监听内置插件及意图发出的自定义交互事件（跳转高亮、进入多选、复制文本）
+  unsubscribeCustomEvents = props.kit.events.on(EventNames.featureCustom, (raw) => {
+    const data = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    const actionId = String(data.actionId ?? '')
+    if (actionId === 'message.quoteTap' || actionId === 'chat.scrollToMessage') {
+      const p = (data.payload && typeof data.payload === 'object' ? data.payload : data) as Record<string, unknown>
+      const targetId = String(p.quotedMessageId ?? p.messageId ?? '')
+      if (targetId) scrollToMessage(targetId)
+    } else if (actionId === 'multiSelect.start') {
+      const cid = String(data.conversationId ?? '')
+      if (!cid || cid === props.conversationId) {
+        multiSelectMode.value = true
+        const mid = String(data.messageId ?? '')
+        selectedIds.value = mid ? new Set([mid]) : new Set()
+      }
+    } else if (actionId === `${ActionListIds.messageLongPress}.copy`) {
+      const p = (data.payload && typeof data.payload === 'object' ? data.payload : {}) as Record<string, unknown>
+      const msg = p.message as Message | undefined
+      const text = msg?.text ?? ''
+      if (text && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(text).catch(() => {})
+      }
+      props.kit.events.emit(EventNames.feedback, { kind: 'info', messageKey: 'message.copied' })
+    }
+  })
+})
 onUnmounted(() => {
+  unsubscribeCustomEvents?.()
+  unsubscribeCustomEvents = null
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
   if (props.conversationId) {
     props.kit.closeConversation(props.type, props.conversationId)
   }
@@ -753,5 +968,53 @@ function onOpenDetail(): void {
 }
 .emk-emoji-item:hover {
   background: var(--emk-soft, #edf3f1);
+}
+/* 插槽外层容器为空时自动隐藏，不占多余空间 */
+.emk-chat-banner-slot:empty,
+.emk-composer-top-slot:empty,
+.emk-composer-bottom-slot:empty {
+  display: none;
+}
+/* 多选态底部操作栏 */
+.emk-multiselect-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--emk-surface, #ffffff);
+  border-top: 1px solid var(--emk-line, #e4e9e7);
+}
+.emk-multiselect-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--emk-ink, #16201e);
+}
+.emk-multiselect-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.emk-ms-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--emk-line, #e4e9e7);
+  border-radius: 8px;
+  background: var(--emk-surface, #ffffff);
+  color: var(--emk-ink, #16201e);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.emk-ms-btn:hover:not(:disabled) {
+  background: var(--emk-soft, #edf3f1);
+  color: var(--emk-brand, #0e8a78);
+}
+.emk-ms-btn.is-danger {
+  color: var(--emk-danger, #e5484d);
+  border-color: rgba(229, 72, 77, 0.35);
+}
+.emk-ms-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

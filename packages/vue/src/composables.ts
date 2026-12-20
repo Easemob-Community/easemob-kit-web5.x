@@ -12,6 +12,8 @@ import {
   type Group,
   type GroupMember,
   type ContactRequest,
+  type PinnedMessageInfo,
+  type ChatThreadInfo,
 } from '@emkit/core'
 
 /** 订阅会话列表，返回按置顶与时间排序后的响应式数组 */
@@ -216,6 +218,66 @@ export function useGroups(kit: Kit = defaultKit): Ref<readonly Group[]> {
     unsubscribe()
   })
   return groups
+}
+
+/** 订阅指定会话的置顶消息列表，支持响应式切换 conversationId */
+export function usePinnedMessages(
+  conversationId: MaybeRefOrGetter<string>,
+  kit: MaybeRefOrGetter<Kit> = defaultKit
+): Ref<readonly PinnedMessageInfo[]> {
+  const list = ref<readonly PinnedMessageInfo[]>([])
+  let unsubscribe: (() => void) | null = null
+
+  const resubscribe = () => {
+    unsubscribe?.()
+    unsubscribe = null
+    const id = toValue(conversationId)
+    const activeKit = toValue(kit)
+    if (!id || !activeKit?.subscribePinnedMessages) {
+      list.value = []
+      return
+    }
+    unsubscribe = activeKit.subscribePinnedMessages(id, (items) => {
+      list.value = items
+    })
+  }
+
+  watch([() => toValue(conversationId), () => toValue(kit)], resubscribe, { immediate: true })
+  onUnmounted(() => {
+    unsubscribe?.()
+  })
+
+  return list
+}
+
+/** 订阅指定群组的话题列表，支持响应式切换 groupId */
+export function useThreads(
+  groupId: MaybeRefOrGetter<string>,
+  kit: MaybeRefOrGetter<Kit> = defaultKit
+): Ref<readonly ChatThreadInfo[]> {
+  const list = ref<readonly ChatThreadInfo[]>([])
+  let unsubscribe: (() => void) | null = null
+
+  const resubscribe = () => {
+    unsubscribe?.()
+    unsubscribe = null
+    const id = toValue(groupId)
+    const activeKit = toValue(kit)
+    if (!id || !activeKit?.subscribeThreads) {
+      list.value = []
+      return
+    }
+    unsubscribe = activeKit.subscribeThreads(id, (items) => {
+      list.value = items
+    })
+  }
+
+  watch([() => toValue(groupId), () => toValue(kit)], resubscribe, { immediate: true })
+  onUnmounted(() => {
+    unsubscribe?.()
+  })
+
+  return list
 }
 
 /**

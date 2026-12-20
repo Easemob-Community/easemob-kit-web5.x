@@ -53,7 +53,7 @@ import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
 // 当前核心包版本（用于插件 requires.kit 版本范围检查）
-export const KIT_VERSION = '0.1.14'
+export const KIT_VERSION = '0.2.0'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 
@@ -355,6 +355,12 @@ const DEFAULT_INTENT_BINDINGS: readonly IntentDefault[] = [
   { intent: Intents.conversationsNewChatTap.name, kind: 'page', target: PageIds.newChat },
   { intent: Intents.newChatContactTap.name, kind: 'page', target: PageIds.chat },
   { intent: Intents.newChatCreateGroupTap.name, kind: 'flow', target: FlowNames.groupCreateFlow },
+  // 二期新增意图默认绑定
+  { intent: Intents.messageQuoteTap.name, kind: 'handler', target: 'message.quoteTap' },
+  { intent: Intents.messageCombineTap.name, kind: 'page', target: PageIds.combineDetail },
+  { intent: Intents.messageThreadTap.name, kind: 'page', target: PageIds.threadChat },
+  { intent: Intents.chatPinnedBannerTap.name, kind: 'page', target: PageIds.pinnedMessages },
+  { intent: Intents.groupDetailThreadsTap.name, kind: 'page', target: PageIds.threadList },
 ]
 
 // ── createKit ─────────────────────────────────────────────────────────────────
@@ -414,7 +420,14 @@ export function createKit(): Kit {
   function currentPageContext(): PageContext {
     const page = adapter?.getCurrentPage?.()
     const topSessionId = [...sessionInternals.keys()].pop()
-    return { page, sessionId: topSessionId }
+    return {
+      page,
+      sessionId: topSessionId,
+      run: runPublic,
+      runFlow: runFlowPublic,
+      presentPage,
+      emitIntent: <P>(intent: Intent<P>, payload: P) => emitIntent(intent.name, payload),
+    }
   }
 
   function makeCtx(data: Record<string, unknown>, sessionId?: string): Ctx {
@@ -844,16 +857,17 @@ export function createKit(): Kit {
   function getActions(listId: string, payload?: unknown): EmAction[] {
     const ctx: PageContext = currentPageContext()
     let current = buildDefaultActions(listId, payload)
+    // 默认占位动作归属记为 kit，允许内置插件或第三方插件首次接管而不误报冲突
     const owners = new Map<string, string>()
-    for (const a of current) owners.set(a.id, 'builtin')
+    for (const a of current) owners.set(a.id, 'kit')
     const claimed = new Map<string, string>()
-    for (const a of current) claimed.set(a.id, 'builtin')
+    for (const a of current) claimed.set(a.id, 'kit')
 
     for (const ext of actionExtenders.get(listId) ?? []) {
       const previous = current
       const previousMap = new Map<string, { action: EmAction; owner: string }>()
       for (const a of previous) {
-        previousMap.set(a.id, { action: a, owner: owners.get(a.id) ?? 'builtin' })
+        previousMap.set(a.id, { action: a, owner: owners.get(a.id) ?? 'kit' })
       }
       const next = ext.fn(previous, ctx, payload)
       const nextOwners = new Map<string, string>()
@@ -863,11 +877,12 @@ export function createKit(): Kit {
           nextOwners.set(action.id, before.owner)
           continue
         }
-        // 新增或替换了动作（宿主配置优先级最高，不触发插件间冲突报错）
+        // 新增或替换了动作（宿主配置优先级最高，kit 默认占位允许插件接管，不触发冲突报错）
         const ownerBefore = before?.owner ?? claimed.get(action.id)
         if (
           ext.ownerId !== 'host' &&
           ownerBefore &&
+          ownerBefore !== 'kit' &&
           ownerBefore !== ext.ownerId &&
           !ext.replaces.includes(ownerBefore)
         ) {
@@ -900,7 +915,9 @@ export function createKit(): Kit {
     let current: Message | null = message
     for (const fn of beforeSendFns) {
       if (current === null) return null
-      current = await fn(current)
+      // 同步中间件直接解包，避免引入不必要的 microtask 延迟
+      const res = fn(current)
+      current = res && typeof (res as Promise<unknown>).then === 'function' ? await res : (res as Message | null)
     }
     return current
   }
@@ -909,7 +926,8 @@ export function createKit(): Kit {
     let current: Message | null = message
     for (const fn of afterReceiveFns) {
       if (current === null) return null
-      current = await fn(current)
+      const res = fn(current)
+      current = res && typeof (res as Promise<unknown>).then === 'function' ? await res : (res as Message | null)
     }
     return current
   }
@@ -970,7 +988,16 @@ export function createKit(): Kit {
           presentPage({ type: PageIds.userProfile, props: { userId: msg.card.userId } })
           return undefined
         }
+        // 合并转发消息点击时默认触发 message.combineTap 意图打开聊天记录详情页
+        if (msg.type === 'combine') {
+          return emitIntent(Intents.messageCombineTap.name, { messageId: msg.messageId })
+        }
         emit(EventNames.featureCustom, { actionId: 'message.tap', payload: { ...data, message: msg } })
+        return undefined
+      }
+      case 'message.quoteTap': {
+        // 默认发出引用跳转自定义事件，ChatPage 监听后平滑滚动并高亮对应原消息
+        emit(EventNames.featureCustom, { actionId: 'message.quoteTap', payload: data })
         return undefined
       }
       case 'chat.infoTap': {
@@ -1229,6 +1256,23 @@ export function createKit(): Kit {
         return () => {}
       },
       getGroupsSnapshot: () => empty(),
+      // 二期数据层占位方法：未接入 SDK 时返回空快照
+      getPinnedMessages: () => empty(),
+      subscribePinnedMessages(_conversationId, listener) {
+        listener(empty())
+        return () => {}
+      },
+      setPinnedMessages() {},
+      updateMessageReactions() {},
+      applyMessageEdited() {},
+      setMessageTranslation() {},
+      getThreads: () => empty(),
+      subscribeThreads(_groupId, listener) {
+        listener(empty())
+        return () => {}
+      },
+      upsertThread() {},
+      updateMessageThreadInfo() {},
     }
   }
 

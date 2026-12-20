@@ -22,6 +22,12 @@ import {
   type Group,
   type GroupMember,
   type ContactRequest,
+  type CombineBody,
+  type QuoteRef,
+  type ReactionItem,
+  type PinnedMessageInfo,
+  type ChatThreadInfo,
+  type TranslationResult,
   type AuthLoginInput,
   type ConversationLoadListInput,
   type ConversationLoadListOutput,
@@ -41,6 +47,28 @@ import {
   type MessageSendReadAckInput,
   type MessageDownloadAttachmentInput,
   type MessageDownloadAttachmentOutput,
+  type MessageEditInput,
+  type MessageEditOutput,
+  type MessagePinInput,
+  type MessagePinOutput,
+  type MessageUnpinInput,
+  type MessageLoadPinnedInput,
+  type MessageLoadPinnedOutput,
+  type MessageForwardInput,
+  type MessageForwardOutput,
+  type MessageForwardCombineInput,
+  type MessageForwardCombineOutput,
+  type MessageDownloadCombineInput,
+  type MessageDownloadCombineOutput,
+  type MessageReportInput,
+  type MessageReactionAddInput,
+  type MessageReactionRemoveInput,
+  type MessageReactionListInput,
+  type MessageReactionListOutput,
+  type MessageReactionDetailInput,
+  type MessageReactionDetailOutput,
+  type MessageTranslateInput,
+  type MessageTranslateOutput,
   type ContactLoadListOutput,
   type ContactSearchUserInput,
   type ContactSearchUserOutput,
@@ -64,6 +92,15 @@ import {
   type GroupLeaveInput,
   type GroupDestroyInput,
   type GroupTransferOwnerInput,
+  type ThreadCreateInput,
+  type ThreadCreateOutput,
+  type ThreadLoadListInput,
+  type ThreadLoadListOutput,
+  type ThreadFetchDetailInput,
+  type ThreadFetchDetailOutput,
+  type ThreadUpdateNameInput,
+  type ThreadLeaveInput,
+  type ThreadDestroyInput,
 } from './generated/catalog'
 import { EmCancelError, EmKitError } from './errors'
 import { LOCATION_COORD_TYPE } from './location'
@@ -113,6 +150,32 @@ export interface SdkMessageLike {
   body?: Record<string, unknown>
   direct?: string
   isOnline?: boolean
+  /** 消息编辑信息（SDK 5.x modifiedInfo） */
+  modifiedInfo?: {
+    operatorId?: string
+    operationCount?: number
+    operationTime?: number
+  }
+  /** 消息表情回应列表（SDK 5.x reactions） */
+  reactions?: ReadonlyArray<{
+    reaction: string
+    count: number
+    userList?: ReadonlyArray<string>
+    userIds?: ReadonlyArray<string>
+    isAddedBySelf?: boolean
+  }>
+  /** 群消息关联的 Thread 概览 */
+  chatThreadOverview?: {
+    chatThreadId: string
+    parentId: string
+    name?: string
+    messageId?: string
+    ownerId?: string
+    messageCount?: number
+    memberCount?: number
+    createdAt?: number
+    lastMessage?: SdkMessageLike | null
+  }
 }
 
 /** SDK 联系人结构最小子集 */
@@ -158,6 +221,45 @@ export interface SdkEventHandlersLike {
   onOfflineMessageSyncFinish?: () => void
   onMessage?: (message: SdkMessageLike) => void
   onMessageRecalled?: (payload: { messageId?: string; msgServerId?: string; conversationId?: string }) => void
+  /** SDK 5.x 消息被编辑事件（真实事件名为 onMessageUpdated） */
+  onMessageUpdated?: (payload: {
+    messageId?: string
+    conversationId?: string
+    conversationType?: string
+    message?: { body?: Record<string, unknown>; ext?: Record<string, unknown>; modifiedInfo?: { operationTime?: number } }
+    timestamp?: number
+  }) => void
+  /** 兼容别名：部分 Mock/测试环境使用 onModifiedMessage */
+  onModifiedMessage?: (payload: {
+    messageId?: string
+    conversationId?: string
+    conversationType?: string
+    message?: { body?: Record<string, unknown>; ext?: Record<string, unknown>; modifiedInfo?: { operationTime?: number } }
+    text?: string
+    timestamp?: number
+  }) => void
+  /** SDK 5.x 消息置顶变更事件 */
+  onPinnedMessageChanged?: (payload: {
+    conversationId?: string
+    conversationType?: string
+    messageId?: string
+    operation?: 'pin' | 'unpin'
+    pinTime?: number
+    operatorId?: string
+  }) => void
+  /** SDK 5.x 消息 Reaction 变更事件 */
+  onReactionChanged?: (payload: {
+    messageId?: string
+    conversationId?: string
+    conversationType?: string
+    reactions?: ReadonlyArray<{
+      reaction: string
+      count: number
+      userList?: ReadonlyArray<string>
+      userIds?: ReadonlyArray<string>
+      isAddedBySelf?: boolean
+    }>
+  }) => void
   onConversationListUpdate?: (payload: { items: readonly SdkConversationLike[] }) => void
   onSyncDataFinished?: (payload?: { dataType?: string; status?: string }) => void
   onContactInvited?: (payload: {
@@ -202,6 +304,85 @@ export interface SdkClientLike {
     createFileMessage?(params: Record<string, unknown>): SdkMessageLike
     createLocationMessage?(params: Record<string, unknown>): SdkMessageLike
     createCustomMessage?(params: Record<string, unknown>): SdkMessageLike
+    /** 创建合并转发消息 */
+    createCombineMessage?(params: {
+      conversationId: string
+      conversationType: string
+      title: string
+      summary: string
+      compatibleText?: string
+      messageList: ReadonlyArray<SdkMessageLike>
+      ext?: Record<string, unknown>
+    }): SdkMessageLike
+    /** 编辑已发送的消息 */
+    modifyMessage?(params: {
+      messageId: string
+      conversationId: string
+      conversationType: string
+      message: { type: string; body: Record<string, unknown>; ext?: Record<string, unknown> }
+    }): Promise<SdkMessageLike>
+    /** 置顶消息 */
+    pinMessage?(params: { conversationId: string; conversationType: string; messageId: string }): Promise<void>
+    /** 取消置顶消息 */
+    unpinMessage?(params: { conversationId: string; conversationType: string; messageId: string }): Promise<void>
+    /** 获取会话置顶消息列表 */
+    getPinnedMessageList?(params: { conversationId: string; conversationType: string }): Promise<{
+      items?: ReadonlyArray<{
+        messageId: string
+        conversationId: string
+        operatorId?: string
+        pinnedAt?: number
+        message?: SdkMessageLike
+      }>
+    }>
+    /** 下载并解析合并转发消息 */
+    downloadAndParseCombineMessage?(params: {
+      message?: SdkMessageLike
+      url?: string
+      secret?: string
+    }): Promise<ReadonlyArray<SdkMessageLike>>
+    /** 可选举报消息接口（SDK 5.2.1 未提供时优雅降级） */
+    reportMessage?(params: { messageId: string; reportType: string; reportReason?: string }): Promise<void>
+    /** 添加消息 Reaction */
+    addReaction?(params: { messageId: string; reaction: string }): Promise<void>
+    /** 移除消息 Reaction */
+    removeReaction?(params: { messageId: string; reaction: string }): Promise<void>
+    /** 获取单条或多条消息 Reaction 汇总列表 */
+    getReactionList?(params: {
+      messageId: string | ReadonlyArray<string>
+      conversationType: string
+      groupId?: string
+    }): Promise<
+      ReadonlyArray<{
+        messageId: string
+        reactions: ReadonlyArray<{
+          reaction: string
+          count: number
+          isAddedBySelf?: boolean
+          userIds?: ReadonlyArray<string>
+          userList?: ReadonlyArray<string>
+        }>
+      }>
+    >
+    /** 获取指定 Reaction 用户详情分页 */
+    getReactionDetail?(params: {
+      messageId: string
+      reaction: string
+      cursor?: string
+      pageSize?: number
+    }): Promise<{
+      reactionUsers?: ReadonlyArray<{ userId: string }>
+      userList?: ReadonlyArray<string>
+      cursor?: string
+      hasMore?: boolean
+    }>
+    /** 翻译文本消息 */
+    translateMessage?(params: {
+      message: SdkMessageLike
+      targetLanguages: ReadonlyArray<string>
+    }): Promise<{
+      translations?: ReadonlyArray<{ text: string; to: string }>
+    }>
     sendMessage?(
       message: SdkMessageLike,
       options?: {
@@ -261,6 +442,30 @@ export interface SdkClientLike {
   pushManager?: {
     setConversationSilentMode?(params: { conversationId: string; conversationType: string; remindType: string }): Promise<unknown>
   }
+  /** 群话题管理器（SDK 5.x ChatThreadManager） */
+  chatThreadManager?: {
+    addEventHandler?(
+      id: string,
+      handlers: {
+        onChatThreadCreated?: (event: Record<string, unknown>) => void
+        onChatThreadUpdated?: (event: Record<string, unknown>) => void
+        onChatThreadDestroyed?: (event: Record<string, unknown>) => void
+        onChatThreadUserRemoved?: (event: Record<string, unknown>) => void
+      }
+    ): void
+    removeEventHandler?(id: string): void
+    createChatThread?(params: { parentId: string; name: string; messageId: string }): Promise<{ chatThreadId: string }>
+    getChatThreadList?(params: { parentId: string; pageSize?: number; cursor?: string }): Promise<{
+      items?: ReadonlyArray<Record<string, unknown>>
+      cursor?: string
+    }>
+    getChatThreadInfo?(params: { chatThreadId: string }): Promise<Record<string, unknown>>
+    updateChatThreadName?(params: { chatThreadId: string; name: string }): Promise<void>
+    leaveChatThread?(params: { chatThreadId: string }): Promise<void>
+    destroyChatThread?(params: { chatThreadId: string }): Promise<void>
+  }
+  /** 可选按需挂载管理器能力（SDK 5.x client.use） */
+  use?(manager: unknown): unknown
 }
 
 /** 数据层初始化配置 */
@@ -326,16 +531,131 @@ function kitConvTypeToSdk(type: ConversationType): 'singleChat' | 'groupChat' {
   return type === ConversationType.Group ? 'groupChat' : 'singleChat'
 }
 
-/** 把任意扩展对象规范化为 Record<string, string>（catalog 约定的 ext 类型） */
+/** 把任意扩展对象规范化为 Record<string, string>（catalog 约定的 ext 类型；对象值序列化为 JSON 保留结构） */
 function normalizeExt(raw?: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   if (!raw) return out
   for (const [k, v] of Object.entries(raw)) {
     if (v !== undefined && v !== null) {
-      out[k] = typeof v === 'string' ? v : String(v)
+      // 对象类型使用 JSON.stringify 序列化，避免产生 "[object Object]"
+      out[k] = typeof v === 'string' ? v : typeof v === 'object' ? JSON.stringify(v) : String(v)
     }
   }
   return out
+}
+
+/** 从消息扩展字段 ext.msgQuote 解析引用回复元数据（兼容对象与 JSON 字符串） */
+export function parseQuoteFromExt(rawExt?: Record<string, unknown>): QuoteRef | undefined {
+  const raw = rawExt?.msgQuote
+  if (!raw) return undefined
+  let obj: Record<string, unknown> | null = null
+  // 兼容 JSON 字符串格式
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') obj = parsed as Record<string, unknown>
+    } catch {
+      return undefined
+    }
+  } else if (typeof raw === 'object') {
+    // 兼容原生对象格式
+    obj = raw as Record<string, unknown>
+  }
+  if (!obj) return undefined
+  const msgId = String(obj.msgId ?? obj.msgID ?? '')
+  if (!msgId) return undefined
+  const rawType = typeof obj.msgType === 'string' ? obj.msgType : 'text'
+  return {
+    msgId,
+    msgSender: String(obj.msgSender ?? ''),
+    msgType: sdkMsgTypeToKit(rawType),
+    msgPreview: String(obj.msgPreview ?? ''),
+  }
+}
+
+/** 生成统一的消息摘要预览文本（供会话列表、引用预览、置顶横幅与合并转发摘要共用） */
+export function formatMessagePreview(msg?: Message): string {
+  if (!msg) return ''
+  switch (msg.type) {
+    case MessageType.Image:
+      return '[图片]'
+    case MessageType.Video:
+      return '[视频]'
+    case MessageType.Voice:
+      return '[语音]'
+    case MessageType.File:
+      return `[文件] ${msg.attachment?.fileName ?? ''}`.trim()
+    case MessageType.Location:
+      return `[位置] ${msg.location?.name ?? ''}`.trim()
+    case MessageType.UserCard:
+      return `[名片] ${msg.card?.nickname ?? msg.card?.userId ?? ''}`.trim()
+    case MessageType.Combine:
+      // 合并转发消息在会话列表和摘要中固定展示为 [聊天记录]
+      return '[聊天记录]'
+    default:
+      return msg.text ?? ''
+  }
+}
+
+/** 将 SDK Reaction 条目数组转换为 kit ReactionItem[] */
+function sdkReactionsToKit(
+  rawList?: ReadonlyArray<{
+    reaction: string
+    count: number
+    userList?: ReadonlyArray<string>
+    userIds?: ReadonlyArray<string>
+    isAddedBySelf?: boolean
+  }>,
+  currentUserId?: string | null
+): ReactionItem[] | undefined {
+  if (!rawList) return undefined
+  return rawList.map((r) => {
+    const users = Array.from(r.userList ?? r.userIds ?? [])
+    return {
+      reaction: r.reaction,
+      count: typeof r.count === 'number' ? r.count : users.length,
+      isAddedBySelf:
+        typeof r.isAddedBySelf === 'boolean'
+          ? r.isAddedBySelf
+          : Boolean(currentUserId && users.includes(currentUserId)),
+      userList: users,
+    }
+  })
+}
+
+/** 将 SDK Thread 摘要/详情对象转换为 kit ChatThreadInfo */
+function sdkThreadToKit(raw: Record<string, unknown>, fallbackGroupId = ''): ChatThreadInfo {
+  const lastMsgRaw = raw.lastMessage as Record<string, unknown> | null | undefined
+  let lastMessagePreview: string | undefined
+  let lastMessageFrom: string | undefined
+  let lastMessageAt: number | undefined
+  if (lastMsgRaw && typeof lastMsgRaw === 'object') {
+    // 兼容 MessageSnippet 与完整 SdkMessageLike
+    const body = (lastMsgRaw.body ?? {}) as Record<string, unknown>
+    lastMessagePreview =
+      typeof lastMsgRaw.text === 'string'
+        ? lastMsgRaw.text
+        : typeof body.content === 'string'
+          ? body.content
+          : typeof lastMsgRaw.summary === 'string'
+            ? lastMsgRaw.summary
+            : undefined
+    lastMessageFrom = typeof lastMsgRaw.from === 'string' ? lastMsgRaw.from : undefined
+    lastMessageAt = typeof lastMsgRaw.timestamp === 'number' ? lastMsgRaw.timestamp : undefined
+  }
+  return {
+    threadId: String(raw.chatThreadId ?? raw.threadId ?? raw.id ?? ''),
+    threadName: String(raw.name ?? raw.chatThreadName ?? raw.threadName ?? ''),
+    parentId: String(raw.parentId ?? fallbackGroupId),
+    messageId: String(raw.messageId ?? ''),
+    ownerId: typeof raw.ownerId === 'string' ? raw.ownerId : undefined,
+    messageCount: typeof raw.messageCount === 'number' ? raw.messageCount : 0,
+    memberCount: typeof raw.memberCount === 'number' ? raw.memberCount : 0,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
+    lastMessagePreview,
+    lastMessageFrom,
+    lastMessageAt,
+  }
 }
 
 /** SDK 消息类型映射为 kit MessageType */
@@ -354,6 +674,8 @@ function sdkMsgTypeToKit(rawType?: string, body?: Record<string, unknown>): Mess
     case 'loc':
     case 'location':
       return MessageType.Location
+    case 'combine':
+      return MessageType.Combine
     case 'custom': {
       // 名片在环信 Web SDK 5.x 中通过 body.event = 'userCard'（兼容 customEvent）承载
       if (body?.event === 'userCard' || body?.customEvent === 'userCard') return MessageType.UserCard
@@ -405,7 +727,7 @@ function sdkMessageToKit(raw: SdkMessageLike, currentUserId?: string | null): Me
     ext: normalizeExt(raw.ext),
   }
 
-  // 按消息类型提取正文、附件、位置或名片字段
+  // 按消息类型提取正文、附件、位置、名片或合并转发字段
   if (type === MessageType.Text) {
     const content = body.content ?? body.msg ?? body.text
     if (typeof content === 'string') msg.text = content
@@ -423,6 +745,16 @@ function sdkMessageToKit(raw: SdkMessageLike, currentUserId?: string | null): Me
       nickname: typeof exts.nickname === 'string' ? exts.nickname : undefined,
       avatarUrl: typeof exts.avatar === 'string' ? exts.avatar : (typeof exts.avatarUrl === 'string' ? exts.avatarUrl : undefined),
     }
+  } else if (type === MessageType.Combine) {
+    // 合并转发消息体：提取标题、摘要、兼容文本及远端下载地址/密钥
+    msg.combine = {
+      title: typeof body.title === 'string' ? body.title : '聊天记录',
+      summary: typeof body.summary === 'string' ? body.summary : '',
+      compatibleText: typeof body.compatibleText === 'string' ? body.compatibleText : '[聊天记录]',
+      remoteUrl: typeof body.url === 'string' ? body.url : undefined,
+      secret: typeof body.secret === 'string' ? body.secret : undefined,
+      localPath: typeof body.localPath === 'string' ? body.localPath : undefined,
+    }
   } else {
     msg.attachment = {
       remoteUrl: typeof body.url === 'string' ? body.url : undefined,
@@ -435,6 +767,32 @@ function sdkMessageToKit(raw: SdkMessageLike, currentUserId?: string | null): Me
       height: typeof body.height === 'number' ? body.height : undefined,
       durationMs: typeof body.duration === 'number' ? body.duration * 1000 : (typeof body.durationMs === 'number' ? body.durationMs : undefined),
     }
+  }
+
+  // 从扩展字段 ext.msgQuote 解析引用回复信息
+  const quote = parseQuoteFromExt(raw.ext)
+  if (quote) {
+    msg.quote = quote
+  }
+
+  // 从 SDK modifiedInfo 解析编辑状态与最后编辑时间戳
+  if (raw.modifiedInfo && (raw.modifiedInfo.operationCount ?? 0) > 0) {
+    msg.isEdited = true
+    msg.editedAt = raw.modifiedInfo.operationTime
+  }
+
+  // 解析消息自带的 Reaction 汇总列表
+  const parsedReactions = sdkReactionsToKit(raw.reactions, currentUserId)
+  if (parsedReactions && parsedReactions.length > 0) {
+    msg.reactions = parsedReactions
+  }
+
+  // 解析父群消息携带的 Thread 概览
+  if (raw.chatThreadOverview && raw.chatThreadOverview.chatThreadId) {
+    msg.threadInfo = sdkThreadToKit(
+      raw.chatThreadOverview as unknown as Record<string, unknown>,
+      msg.conversationId
+    )
   }
 
   return msg
@@ -556,6 +914,12 @@ export function setupDataLayer(
   const contactRequests = new Map<string, ContactRequest>()
   const groups = new Map<string, Group>()
   const groupMembers = new Map<string, Map<string, GroupMember>>()
+  /** 每会话置顶消息列表（按 conversationId 索引，按 pinnedAt 倒序排列） */
+  const pinnedMessagesMap = new Map<string, PinnedMessageInfo[]>()
+  /** 每群组话题映射（groupId -> (threadId -> ChatThreadInfo)） */
+  const threadsMap = new Map<string, Map<string, ChatThreadInfo>>()
+  /** 合并转发消息的子消息本地缓存（messageId -> 子消息数组），用于本地/离线回退 */
+  const combineChildrenCache = new Map<string, Message[]>()
 
   // ── 订阅者集合 ──
   const convListeners = new Set<ConversationListener>()
@@ -568,6 +932,10 @@ export function setupDataLayer(
   const contactListeners = new Set<(list: readonly User[]) => void>()
   const contactRequestListeners = new Set<(list: readonly ContactRequest[]) => void>()
   const groupListListeners = new Set<(list: readonly Group[]) => void>()
+  /** 会话置顶消息订阅者表（conversationId -> listeners） */
+  const pinnedMessageListeners = new Map<string, Set<(items: readonly PinnedMessageInfo[]) => void>>()
+  /** 群话题列表订阅者表（groupId -> listeners） */
+  const threadListeners = new Map<string, Set<(items: readonly ChatThreadInfo[]) => void>>()
 
   /** 当前正在前台打开的会话键，重连对账与自动标已读使用 */
   let activeConversation: { type: ConversationType; conversationId: string } | null = null
@@ -669,6 +1037,176 @@ export function setupDataLayer(
     for (const fn of groupListListeners) fn(snap)
   }
 
+  /** 读取指定会话的置顶消息列表快照（按置顶时间倒序） */
+  function getPinnedMessagesSnapshot(conversationId: string): readonly PinnedMessageInfo[] {
+    return (pinnedMessagesMap.get(conversationId) ?? []).slice().sort((a, b) => b.pinnedAt - a.pinnedAt)
+  }
+
+  /** 通知指定会话的置顶消息订阅者 */
+  function notifyPinnedMessages(conversationId: string): void {
+    const listeners = pinnedMessageListeners.get(conversationId)
+    if (!listeners || listeners.size === 0) return
+    const snap = getPinnedMessagesSnapshot(conversationId)
+    for (const fn of listeners) fn(snap)
+  }
+
+  /** 全量设置指定会话的置顶消息列表并同步对应消息窗口中的 isPinned 标记 */
+  function setPinnedMessages(conversationId: string, items: readonly PinnedMessageInfo[]): void {
+    // 按 messageId 去重幂等写入，按 pinnedAt 倒序排列
+    const dedup = new Map<string, PinnedMessageInfo>()
+    for (const item of items) {
+      dedup.set(item.messageId, { ...item, conversationId: item.conversationId || conversationId })
+    }
+    const sorted = Array.from(dedup.values()).sort((a, b) => b.pinnedAt - a.pinnedAt)
+    pinnedMessagesMap.set(conversationId, sorted)
+
+    // 同步更新该会话所有已缓存消息的 isPinned 标记
+    const pinnedSet = new Set(sorted.map((p) => p.messageId))
+    for (const type of [ConversationType.Single, ConversationType.Group]) {
+      const key = convKey(type, conversationId)
+      const win = messageWindows.get(key)
+      if (!win) continue
+      let changed = false
+      for (const [mid, m] of win.entries()) {
+        const nextPinned = pinnedSet.has(mid)
+        if (Boolean(m.isPinned) !== nextPinned) {
+          const updated: Message = { ...m, isPinned: nextPinned }
+          win.set(mid, updated)
+          messageIndex.set(mid, { key, message: updated })
+          changed = true
+        }
+      }
+      if (changed) notifyMessages(key)
+    }
+    notifyPinnedMessages(conversationId)
+  }
+
+  /** 内部工具：根据 conversationId 与 messageId 定位已缓存消息并做不可变更新 */
+  function patchCachedMessage(
+    conversationId: string,
+    messageId: string,
+    updater: (msg: Message) => Message
+  ): Message | undefined {
+    const realId = localIdAlias.get(messageId) ?? messageId
+    const entry = messageIndex.get(realId)
+    if (entry) {
+      const win = messageWindows.get(entry.key)
+      const updated = updater(entry.message)
+      win?.set(realId, updated)
+      messageIndex.set(realId, { key: entry.key, message: updated })
+      // 若为会话最后一条消息，同步刷新会话摘要
+      const conv = conversations.get(entry.key)
+      if (conv?.lastMessage && (conv.lastMessage.messageId === realId || conv.lastMessage.localId === realId)) {
+        conversations.set(entry.key, { ...conv, lastMessage: updated })
+        notifyConversations()
+      }
+      notifyMessages(entry.key)
+      return updated
+    }
+    // 兜底按 conversationId 遍历单聊/群聊窗口查找
+    for (const type of [ConversationType.Single, ConversationType.Group]) {
+      const key = convKey(type, conversationId)
+      const win = messageWindows.get(key)
+      const target = win?.get(realId)
+      if (win && target) {
+        const updated = updater(target)
+        win.set(realId, updated)
+        messageIndex.set(realId, { key, message: updated })
+        notifyMessages(key)
+        return updated
+      }
+    }
+    return undefined
+  }
+
+  /** 更新消息的 Reaction 列表并通知消息窗口刷新 */
+  function updateMessageReactions(
+    conversationId: string,
+    messageId: string,
+    reactions: readonly ReactionItem[]
+  ): void {
+    patchCachedMessage(conversationId, messageId, (msg) => ({
+      ...msg,
+      reactions: reactions.map((r) => ({ ...r, userList: [...r.userList] })),
+    }))
+  }
+
+  /** 应用消息文本编辑结果并标记 isEdited / editedAt */
+  function applyMessageEdited(
+    conversationId: string,
+    messageId: string,
+    newText: string,
+    editedAt: number
+  ): void {
+    patchCachedMessage(conversationId, messageId, (msg) => ({
+      ...msg,
+      text: newText,
+      isEdited: true,
+      editedAt,
+    }))
+  }
+
+  /** 设置或清除消息译文缓存并通知消息窗口刷新 */
+  function setMessageTranslation(
+    conversationId: string,
+    messageId: string,
+    translation: TranslationResult | undefined
+  ): void {
+    patchCachedMessage(conversationId, messageId, (msg) => ({
+      ...msg,
+      translation: translation ? { ...translation } : undefined,
+    }))
+  }
+
+  /** 获取指定群组的话题列表快照（按创建时间倒序） */
+  function getThreadsSnapshot(groupId: string): readonly ChatThreadInfo[] {
+    const map = threadsMap.get(groupId)
+    if (!map) return []
+    return Array.from(map.values()).sort((a, b) => (b.lastMessageAt ?? b.createdAt) - (a.lastMessageAt ?? a.createdAt))
+  }
+
+  /** 通知指定群组的话题列表订阅者 */
+  function notifyThreads(groupId: string): void {
+    const listeners = threadListeners.get(groupId)
+    if (!listeners || listeners.size === 0) return
+    const snap = getThreadsSnapshot(groupId)
+    for (const fn of listeners) fn(snap)
+  }
+
+  /** 幂等写入或更新单条群话题信息，并同步关联父消息的 threadInfo */
+  function upsertThread(thread: ChatThreadInfo): void {
+    if (!thread.parentId || !thread.threadId) return
+    let map = threadsMap.get(thread.parentId)
+    if (!map) {
+      map = new Map<string, ChatThreadInfo>()
+      threadsMap.set(thread.parentId, map)
+    }
+    const prev = map.get(thread.threadId)
+    const merged: ChatThreadInfo = {
+      ...prev,
+      ...thread,
+      threadName: thread.threadName || prev?.threadName || '',
+      messageId: thread.messageId || prev?.messageId || '',
+    }
+    map.set(thread.threadId, merged)
+    notifyThreads(thread.parentId)
+    if (merged.messageId) {
+      updateMessageThreadInfo(merged.parentId, merged.messageId, merged)
+    }
+  }
+
+  /** 更新消息关联的话题摘要信息并通知消息窗口刷新 */
+  function updateMessageThreadInfo(
+    conversationId: string,
+    messageId: string,
+    threadInfo: ChatThreadInfo | undefined
+  ): void {
+    patchCachedMessage(conversationId, messageId, (msg) => ({
+      ...msg,
+      threadInfo: threadInfo ? { ...threadInfo } : undefined,
+    }))
+  }
+
   // ── 幂等写入辅助函数（upsert） ──
 
   function upsertConversation(conv: Conversation): void {
@@ -751,6 +1289,8 @@ export function setupDataLayer(
     const touchedUsers = Array.from(userListeners.keys())
     const touchedGroups = Array.from(groupListeners.keys())
     const touchedMemberGroups = Array.from(groupMemberListeners.keys())
+    const touchedPinnedConvs = Array.from(pinnedMessageListeners.keys())
+    const touchedThreadGroups = Array.from(threadListeners.keys())
 
     conversations.clear()
     messageWindows.clear()
@@ -762,6 +1302,9 @@ export function setupDataLayer(
     contactRequests.clear()
     groups.clear()
     groupMembers.clear()
+    pinnedMessagesMap.clear()
+    threadsMap.clear()
+    combineChildrenCache.clear()
     activeConversation = null
     loggedInUserId = null
 
@@ -771,6 +1314,8 @@ export function setupDataLayer(
     for (const uid of touchedUsers) notifyUser(uid)
     for (const gid of touchedGroups) notifyGroup(gid)
     for (const gid of touchedMemberGroups) notifyGroupMembers(gid)
+    for (const cid of touchedPinnedConvs) notifyPinnedMessages(cid)
+    for (const gid of touchedThreadGroups) notifyThreads(gid)
     notifyContacts()
     notifyContactRequests()
     notifyGroups()
@@ -967,6 +1512,88 @@ export function setupDataLayer(
         removeMessageById(mid)
       }
     },
+    onMessageUpdated(payload) {
+      // 对端或当前用户其他设备编辑消息时实时同步本地视图并派发 message.edited
+      const mid = payload?.messageId
+      if (!mid) return
+      const body = (payload.message?.body ?? {}) as Record<string, unknown>
+      const newText = typeof body.content === 'string' ? body.content : (typeof body.msg === 'string' ? body.msg : '')
+      const editedAt = payload.message?.modifiedInfo?.operationTime ?? payload.timestamp ?? Date.now()
+      const convId = payload.conversationId ?? getMessageSnapshot(mid)?.conversationId ?? ''
+      applyMessageEdited(convId, mid, newText, editedAt)
+      kit.events.emit(EventNames.messageEdited, {
+        conversationId: convId,
+        messageId: mid,
+        text: newText,
+        editedAt,
+      })
+    },
+    onModifiedMessage(payload) {
+      // 兼容部分 Mock/测试环境使用的 onModifiedMessage 事件名
+      const mid = payload?.messageId
+      if (!mid) return
+      const body = (payload.message?.body ?? {}) as Record<string, unknown>
+      const newText =
+        typeof payload.text === 'string'
+          ? payload.text
+          : typeof body.content === 'string'
+            ? body.content
+            : ''
+      const editedAt = payload.message?.modifiedInfo?.operationTime ?? payload.timestamp ?? Date.now()
+      const convId = payload.conversationId ?? getMessageSnapshot(mid)?.conversationId ?? ''
+      applyMessageEdited(convId, mid, newText, editedAt)
+      kit.events.emit(EventNames.messageEdited, {
+        conversationId: convId,
+        messageId: mid,
+        text: newText,
+        editedAt,
+      })
+    },
+    onPinnedMessageChanged(payload) {
+      // 对端或当前用户其他设备置顶/取消置顶消息时实时同步置顶表并派发 message.pinnedChanged
+      const mid = payload?.messageId
+      const convId = payload?.conversationId
+      if (!mid || !convId) return
+      const pinned = payload.operation !== 'unpin'
+      const operatorId = payload.operatorId ?? ''
+      const ts = payload.pinTime ?? Date.now()
+      const current = getPinnedMessagesSnapshot(convId)
+      if (pinned) {
+        const nextItem: PinnedMessageInfo = {
+          messageId: mid,
+          conversationId: convId,
+          operatorId,
+          pinnedAt: ts,
+        }
+        setPinnedMessages(convId, [nextItem, ...current.filter((p) => p.messageId !== mid)])
+      } else {
+        setPinnedMessages(
+          convId,
+          current.filter((p) => p.messageId !== mid)
+        )
+      }
+      kit.events.emit(EventNames.messagePinnedChanged, {
+        conversationId: convId,
+        messageId: mid,
+        pinned,
+        operatorId,
+        timestamp: ts,
+      })
+    },
+    onReactionChanged(payload) {
+      // 会话内成员添加或移除 Reaction 时更新本地消息快照并派发 message.reactionChanged
+      const mid = payload?.messageId
+      if (!mid) return
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.()
+      const convId = payload.conversationId ?? getMessageSnapshot(mid)?.conversationId ?? ''
+      const reactions = sdkReactionsToKit(payload.reactions, uid) ?? []
+      updateMessageReactions(convId, mid, reactions)
+      kit.events.emit(EventNames.messageReactionChanged, {
+        conversationId: convId,
+        messageId: mid,
+        reactions,
+      })
+    },
     onContactInvited(payload) {
       const userId = payload?.from ?? payload?.userId
       if (!userId) return
@@ -1026,8 +1653,66 @@ export function setupDataLayer(
 
   client?.addEventHandler?.(SDK_HANDLER_ID, sdkHandlers)
 
+  // 绑定 ChatThreadManager 实时事件（当 SDK 已启用 chatThreadManager 时）
+  client?.chatThreadManager?.addEventHandler?.(SDK_HANDLER_ID, {
+    onChatThreadCreated(event) {
+      const raw = (event.thread as Record<string, unknown> | undefined) ?? event
+      const info = sdkThreadToKit(raw, String(event.parentId ?? ''))
+      if (info.threadId && info.parentId) {
+        upsertThread(info)
+        kit.events.emit(EventNames.threadChanged, {
+          groupId: info.parentId,
+          threadId: info.threadId,
+          eventType: 'created',
+        })
+      }
+    },
+    onChatThreadUpdated(event) {
+      const raw = (event.thread as Record<string, unknown> | undefined) ?? event
+      const info = sdkThreadToKit(raw, String(event.parentId ?? ''))
+      if (info.threadId && info.parentId) {
+        upsertThread(info)
+        kit.events.emit(EventNames.threadChanged, {
+          groupId: info.parentId,
+          threadId: info.threadId,
+          eventType: 'updated',
+        })
+      }
+    },
+    onChatThreadDestroyed(event) {
+      const groupId = String(event.parentId ?? '')
+      const threadId = String(event.chatThreadId ?? '')
+      if (groupId && threadId) {
+        const map = threadsMap.get(groupId)
+        const existing = map?.get(threadId)
+        map?.delete(threadId)
+        notifyThreads(groupId)
+        if (existing?.messageId) {
+          updateMessageThreadInfo(groupId, existing.messageId, undefined)
+        }
+        kit.events.emit(EventNames.threadChanged, {
+          groupId,
+          threadId,
+          eventType: 'destroyed',
+        })
+      }
+    },
+    onChatThreadUserRemoved(event) {
+      const groupId = String(event.parentId ?? '')
+      const threadId = String(event.chatThreadId ?? '')
+      if (groupId && threadId) {
+        kit.events.emit(EventNames.threadChanged, {
+          groupId,
+          threadId,
+          eventType: 'userRemoved',
+        })
+      }
+    },
+  })
+
   function detachSdkListeners(): void {
     client?.removeEventHandler?.(SDK_HANDLER_ID)
+    client?.chatThreadManager?.removeEventHandler?.(SDK_HANDLER_ID)
   }
 
   // ── 辅助：构造 SDK 消息对象 ──
@@ -1036,6 +1721,23 @@ export function setupDataLayer(
     const cm = client?.chatManager
     const conversationType = kitConvTypeToSdk(msg.conversationType)
     const ext: Record<string, unknown> = { ...msg.ext }
+    // 若消息携带 quote 结构且 ext.msgQuote 尚未序列化写入，自动补齐
+    if (msg.quote && ext.msgQuote === undefined) {
+      ext.msgQuote = JSON.stringify(msg.quote)
+    }
+
+    if (msg.type === MessageType.Combine && cm?.createCombineMessage && msg.combine) {
+      const cachedChildren = combineChildrenCache.get(msg.messageId) ?? []
+      return cm.createCombineMessage({
+        conversationId: msg.conversationId,
+        conversationType,
+        title: msg.combine.title,
+        summary: msg.combine.summary,
+        compatibleText: msg.combine.compatibleText ?? '[聊天记录]',
+        messageList: cachedChildren.map((child) => buildSdkMessage(child)),
+        ext,
+      })
+    }
 
     if (msg.type === MessageType.Text && cm?.createTextMessage) {
       return cm.createTextMessage({
@@ -1416,6 +2118,456 @@ export function setupDataLayer(
     }
   )
 
+  // 3.1 二期消息高阶操作（编辑、置顶、转发、合并转发、举报、表情回应、翻译）
+  kit.registerBuiltin<MessageEditInput, MessageEditOutput>(Ops.messageEdit, async (input) => {
+    const existing = getMessageSnapshot(input.messageId)
+    if (!existing) {
+      throw new EmKitError('messageNotFound', `emkit: message "${input.messageId}" not found`)
+    }
+    let editedAt = Date.now()
+    let nextText = input.text
+    if (client?.chatManager?.modifyMessage) {
+      // 调用 SDK 5.x modifyMessage 修改服务端文本消息
+      const updatedSdk = await client.chatManager.modifyMessage({
+        messageId: existing.messageId,
+        conversationId: existing.conversationId,
+        conversationType: kitConvTypeToSdk(existing.conversationType),
+        message: {
+          type: 'text',
+          body: { content: input.text },
+          ext: { ...existing.ext },
+        },
+      })
+      const body = (updatedSdk?.body ?? {}) as Record<string, unknown>
+      if (typeof body.content === 'string') nextText = body.content
+      if (typeof updatedSdk?.modifiedInfo?.operationTime === 'number') {
+        editedAt = updatedSdk.modifiedInfo.operationTime
+      }
+    }
+    const updated: Message = {
+      ...existing,
+      text: nextText,
+      isEdited: true,
+      editedAt,
+    }
+    applyMessageEdited(existing.conversationId, existing.messageId, nextText, editedAt)
+    kit.events.emit(EventNames.messageEdited, {
+      conversationId: existing.conversationId,
+      messageId: existing.messageId,
+      text: nextText,
+      editedAt,
+    })
+    return { message: updated }
+  })
+
+  kit.registerBuiltin<MessagePinInput, MessagePinOutput>(Ops.messagePin, async (input) => {
+    const existing = getMessageSnapshot(input.messageId)
+    if (!existing) {
+      throw new EmKitError('messageNotFound', `emkit: message "${input.messageId}" not found`)
+    }
+    if (client?.chatManager?.pinMessage) {
+      await client.chatManager.pinMessage({
+        conversationId: existing.conversationId,
+        conversationType: kitConvTypeToSdk(existing.conversationType),
+        messageId: existing.messageId,
+      })
+    }
+    const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? ''
+    const now = Date.now()
+    const info: PinnedMessageInfo = {
+      messageId: existing.messageId,
+      conversationId: existing.conversationId,
+      operatorId: uid,
+      pinnedAt: now,
+    }
+    const prevList = getPinnedMessagesSnapshot(existing.conversationId)
+    setPinnedMessages(existing.conversationId, [
+      info,
+      ...prevList.filter((p) => p.messageId !== existing.messageId),
+    ])
+    kit.events.emit(EventNames.messagePinnedChanged, {
+      conversationId: existing.conversationId,
+      messageId: existing.messageId,
+      pinned: true,
+      operatorId: uid,
+      timestamp: now,
+    })
+    return { info }
+  })
+
+  kit.registerBuiltin<MessageUnpinInput, void>(Ops.messageUnpin, async (input) => {
+    const existing = getMessageSnapshot(input.messageId)
+    let conversationId = existing?.conversationId ?? ''
+    let conversationType = existing?.conversationType ?? ConversationType.Single
+    // 若本地消息窗口未命中，则尝试从置顶列表中反查所属会话
+    if (!conversationId) {
+      for (const [cid, list] of pinnedMessagesMap.entries()) {
+        if (list.some((p) => p.messageId === input.messageId)) {
+          conversationId = cid
+          break
+        }
+      }
+    }
+    if (conversationId && client?.chatManager?.unpinMessage) {
+      await client.chatManager.unpinMessage({
+        conversationId,
+        conversationType: kitConvTypeToSdk(conversationType),
+        messageId: existing?.messageId ?? input.messageId,
+      })
+    }
+    if (conversationId) {
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? ''
+      const now = Date.now()
+      const prevList = getPinnedMessagesSnapshot(conversationId)
+      setPinnedMessages(
+        conversationId,
+        prevList.filter((p) => p.messageId !== (existing?.messageId ?? input.messageId))
+      )
+      kit.events.emit(EventNames.messagePinnedChanged, {
+        conversationId,
+        messageId: existing?.messageId ?? input.messageId,
+        pinned: false,
+        operatorId: uid,
+        timestamp: now,
+      })
+    }
+  })
+
+  kit.registerBuiltin<MessageLoadPinnedInput, MessageLoadPinnedOutput>(
+    Ops.messageLoadPinned,
+    async (input) => {
+      if (!client?.chatManager?.getPinnedMessageList) {
+        return { items: Array.from(getPinnedMessagesSnapshot(input.conversationId)) }
+      }
+      const res = await client.chatManager.getPinnedMessageList({
+        conversationId: input.conversationId,
+        conversationType: kitConvTypeToSdk(input.type),
+      })
+      const uid = loggedInUserId ?? client.getCurrentUserId?.()
+      const items: PinnedMessageInfo[] = (res?.items ?? []).map((entry) => {
+        // 将服务端返回的置顶原消息同步缓存进数据层，便于横幅与置顶列表直接展示内容
+        if (entry.message) {
+          const converted = sdkMessageToKit(entry.message, uid)
+          converted.isPinned = true
+          upsertMessage(converted)
+        }
+        return {
+          messageId: entry.messageId,
+          conversationId: entry.conversationId || input.conversationId,
+          operatorId: entry.operatorId ?? '',
+          pinnedAt: typeof entry.pinnedAt === 'number' ? entry.pinnedAt : Date.now(),
+        }
+      })
+      setPinnedMessages(input.conversationId, items)
+      return { items }
+    }
+  )
+
+  kit.registerBuiltin<MessageForwardInput, MessageForwardOutput>(
+    Ops.messageForward,
+    async (input, ctx) => {
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? ''
+      const sentMessages: Message[] = []
+      // 按目标会话逐条克隆并发送（支持文本/图片/视频/语音/文件/位置/名片/合并消息）
+      for (const target of input.targets) {
+        for (const sourceId of input.messageIds) {
+          const source = getMessageSnapshot(sourceId)
+          if (!source) continue
+          const now = Date.now()
+          const cloned: Message = {
+            messageId: '',
+            localId: '',
+            conversationId: target.conversationId,
+            conversationType: target.type,
+            from: uid,
+            to: target.conversationId,
+            type: source.type,
+            text: source.text,
+            attachment: source.attachment ? { ...source.attachment } : undefined,
+            location: source.location ? { ...source.location } : undefined,
+            card: source.card ? { ...source.card } : undefined,
+            combine: source.combine ? { ...source.combine } : undefined,
+            timestamp: now,
+            localTimestamp: now,
+            status: MessageStatus.Sending,
+            direction: MessageDirection.Send,
+            ext: { ...source.ext },
+          }
+          // 若转发的是合并转发消息，继承其本地子消息缓存
+          const cachedChildren = combineChildrenCache.get(source.messageId)
+          const res = await ctx.run(Ops.messageSend, { message: cloned })
+          if (cachedChildren && res.message.messageId) {
+            combineChildrenCache.set(res.message.messageId, cachedChildren)
+          }
+          sentMessages.push(res.message)
+        }
+      }
+      return { messages: sentMessages }
+    }
+  )
+
+  kit.registerBuiltin<MessageForwardCombineInput, MessageForwardCombineOutput>(
+    Ops.messageForwardCombine,
+    async (input, ctx) => {
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? ''
+      const sourceMessages: Message[] = []
+      for (const id of input.messageIds) {
+        const msg = getMessageSnapshot(id)
+        if (msg) sourceMessages.push(msg)
+      }
+      const sentMessages: Message[] = []
+      for (const target of input.targets) {
+        const now = Date.now()
+        const localId = `local_combine_${now}_${++localMsgSeq}`
+        const combineBody: CombineBody = {
+          title: input.title || '聊天记录',
+          summary:
+            input.summary ||
+            sourceMessages
+              .slice(0, 4)
+              .map((m) => `${m.from}: ${formatMessagePreview(m)}`)
+              .join('\n'),
+          compatibleText: input.compatibleText ?? '[聊天记录]',
+        }
+        // 先将子消息列表存入本地缓存，确保 buildSdkMessage 与离线查看均可直接取回
+        combineChildrenCache.set(localId, sourceMessages)
+        const draft: Message = {
+          messageId: localId,
+          localId,
+          conversationId: target.conversationId,
+          conversationType: target.type,
+          from: uid,
+          to: target.conversationId,
+          type: MessageType.Combine,
+          combine: combineBody,
+          timestamp: now,
+          localTimestamp: now,
+          status: MessageStatus.Sending,
+          direction: MessageDirection.Send,
+          ext: {},
+        }
+        const res = await ctx.run(Ops.messageSend, { message: draft })
+        // 服务端确认后同时按服务端 messageId 索引子消息缓存
+        combineChildrenCache.set(res.message.messageId, sourceMessages)
+        sentMessages.push(res.message)
+      }
+      return { messages: sentMessages }
+    }
+  )
+
+  kit.registerBuiltin<MessageDownloadCombineInput, MessageDownloadCombineOutput>(
+    Ops.messageDownloadCombine,
+    async (input) => {
+      const existing = getMessageSnapshot(input.messageId)
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.()
+      if (client?.chatManager?.downloadAndParseCombineMessage && existing?.combine?.remoteUrl) {
+        try {
+          const parsed = await client.chatManager.downloadAndParseCombineMessage({
+            url: existing.combine.remoteUrl,
+            secret: existing.combine.secret,
+          })
+          const items = parsed.map((raw) => sdkMessageToKit(raw, uid))
+          combineChildrenCache.set(existing.messageId, items)
+          return { messages: items }
+        } catch (err) {
+          // 下载失败时若本地已有缓存，回退返回本地缓存的子消息列表
+          const cached = combineChildrenCache.get(existing.messageId) ?? combineChildrenCache.get(existing.localId)
+          if (cached) return { messages: cached }
+          throw err
+        }
+      }
+      const cached =
+        combineChildrenCache.get(input.messageId) ??
+        (existing ? combineChildrenCache.get(existing.messageId) ?? combineChildrenCache.get(existing.localId) : undefined)
+      return { messages: cached ?? [] }
+    }
+  )
+
+  kit.registerBuiltin<MessageReportInput, void>(Ops.messageReport, async (input) => {
+    if (client?.chatManager?.reportMessage) {
+      await client.chatManager.reportMessage({
+        messageId: input.messageId,
+        reportType: input.tag,
+        reportReason: input.reason,
+      })
+      kit.events.emit(EventNames.feedback, {
+        kind: 'success',
+        messageKey: 'message.report.submitted',
+      })
+      return
+    }
+    // easemob-websdk 5.2.1 未提供 reportMessage，优雅提示由宿主 override 对接自有审核服务
+    kit.events.emit(EventNames.feedback, {
+      kind: 'info',
+      messageKey: 'message.report.submitted',
+    })
+  })
+
+  kit.registerBuiltin<MessageReactionAddInput, void>(Ops.messageReactionAdd, async (input) => {
+    const existing = getMessageSnapshot(input.messageId)
+    const targetId = existing?.messageId ?? input.messageId
+    if (client?.chatManager?.addReaction) {
+      await client.chatManager.addReaction({
+        messageId: targetId,
+        reaction: input.reaction,
+      })
+    }
+    if (existing) {
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? 'self'
+      const current = existing.reactions ? existing.reactions.map((r) => ({ ...r, userList: [...r.userList] })) : []
+      const hit = current.find((r) => r.reaction === input.reaction)
+      if (hit) {
+        if (!hit.isAddedBySelf) {
+          hit.isAddedBySelf = true
+          hit.count += 1
+          if (!hit.userList.includes(uid)) hit.userList.push(uid)
+        }
+      } else {
+        current.push({
+          reaction: input.reaction,
+          count: 1,
+          isAddedBySelf: true,
+          userList: [uid],
+        })
+      }
+      updateMessageReactions(existing.conversationId, existing.messageId, current)
+      kit.events.emit(EventNames.messageReactionChanged, {
+        conversationId: existing.conversationId,
+        messageId: existing.messageId,
+        reactions: current,
+      })
+    }
+  })
+
+  kit.registerBuiltin<MessageReactionRemoveInput, void>(Ops.messageReactionRemove, async (input) => {
+    const existing = getMessageSnapshot(input.messageId)
+    const targetId = existing?.messageId ?? input.messageId
+    if (client?.chatManager?.removeReaction) {
+      await client.chatManager.removeReaction({
+        messageId: targetId,
+        reaction: input.reaction,
+      })
+    }
+    if (existing) {
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? 'self'
+      const current = (existing.reactions ?? [])
+        .map((r) => {
+          if (r.reaction !== input.reaction) return { ...r, userList: [...r.userList] }
+          const nextUsers = r.userList.filter((u) => u !== uid)
+          const nextCount = Math.max(0, r.isAddedBySelf ? r.count - 1 : r.count)
+          return {
+            ...r,
+            count: nextCount,
+            isAddedBySelf: false,
+            userList: nextUsers,
+          }
+        })
+        .filter((r) => r.count > 0)
+      updateMessageReactions(existing.conversationId, existing.messageId, current)
+      kit.events.emit(EventNames.messageReactionChanged, {
+        conversationId: existing.conversationId,
+        messageId: existing.messageId,
+        reactions: current,
+      })
+    }
+  })
+
+  kit.registerBuiltin<MessageReactionListInput, MessageReactionListOutput>(
+    Ops.messageReactionList,
+    async (input) => {
+      const uid = loggedInUserId ?? client?.getCurrentUserId?.()
+      if (!client?.chatManager?.getReactionList) {
+        // 无 SDK 时汇总本地已缓存消息的 Reaction 列表
+        const items: ReactionItem[] = []
+        for (const mid of input.messageIds) {
+          const msg = getMessageSnapshot(mid)
+          if (msg?.reactions) items.push(...msg.reactions)
+        }
+        return { items }
+      }
+      const rawList = await client.chatManager.getReactionList({
+        messageId: input.messageIds,
+        conversationType: kitConvTypeToSdk(input.type),
+        groupId: input.groupId,
+      })
+      const flatItems: ReactionItem[] = []
+      for (const entry of rawList ?? []) {
+        const converted = sdkReactionsToKit(entry.reactions, uid) ?? []
+        const msg = getMessageSnapshot(entry.messageId)
+        if (msg) {
+          updateMessageReactions(msg.conversationId, msg.messageId, converted)
+        }
+        flatItems.push(...converted)
+      }
+      return { items: flatItems }
+    }
+  )
+
+  kit.registerBuiltin<MessageReactionDetailInput, MessageReactionDetailOutput>(
+    Ops.messageReactionDetail,
+    async (input) => {
+      if (!client?.chatManager?.getReactionDetail) {
+        const msg = getMessageSnapshot(input.messageId)
+        const hit = msg?.reactions?.find((r) => r.reaction === input.reaction)
+        return { userIds: hit ? [...hit.userList] : [] }
+      }
+      const page = await client.chatManager.getReactionDetail({
+        messageId: input.messageId,
+        reaction: input.reaction,
+        cursor: input.cursor,
+        pageSize: input.limit || 20,
+      })
+      const userIds =
+        page.reactionUsers?.map((u) => u.userId) ??
+        (page.userList ? Array.from(page.userList) : [])
+      return {
+        userIds,
+        nextCursor: page.hasMore ? page.cursor : undefined,
+      }
+    }
+  )
+
+  kit.registerBuiltin<MessageTranslateInput, MessageTranslateOutput>(
+    Ops.messageTranslate,
+    async (input) => {
+      const existing = getMessageSnapshot(input.messageId)
+      if (!existing) {
+        throw new EmKitError('messageNotFound', `emkit: message "${input.messageId}" not found`)
+      }
+      if (!client?.chatManager?.translateMessage) {
+        throw new EmKitError(
+          'translation.unavailable',
+          'emkit: 翻译服务未启用，请检查 SDK 翻译配置或通过 override 接入自定义翻译'
+        )
+      }
+      try {
+        const sdkMsg = buildSdkMessage(existing)
+        const res = await client.chatManager.translateMessage({
+          message: sdkMsg,
+          targetLanguages: input.targetLanguages,
+        })
+        const first = res?.translations?.[0]
+        if (!first) {
+          throw new EmKitError('translation.empty', 'emkit: 翻译服务未返回译文')
+        }
+        const result: TranslationResult = {
+          messageId: existing.messageId,
+          languageCode: first.to || input.targetLanguages[0] || '',
+          translatedText: first.text,
+        }
+        setMessageTranslation(existing.conversationId, existing.messageId, result)
+        return { result }
+      } catch (err) {
+        if (err instanceof EmKitError) throw err
+        throw new EmKitError(
+          'translation.failed',
+          `emkit: 翻译失败（${err instanceof Error ? err.message : String(err)}）`,
+          err
+        )
+      }
+    }
+  )
+
   // 4. 联系人与好友申请操作
   kit.registerBuiltin<void, ContactLoadListOutput>(Ops.contactLoadList, async () => {
     if (!client?.contactManager?.getContacts) {
@@ -1588,6 +2740,122 @@ export function setupDataLayer(
     })
   })
 
+  // 6. 二期群话题操作（ChatThreadManager）
+  kit.registerBuiltin<ThreadCreateInput, ThreadCreateOutput>(Ops.threadCreate, async (input) => {
+    const uid = loggedInUserId ?? client?.getCurrentUserId?.() ?? ''
+    const now = Date.now()
+    let threadId = `thread_${now}_${++localMsgSeq}`
+    if (client?.chatThreadManager?.createChatThread) {
+      const res = await client.chatThreadManager.createChatThread({
+        parentId: input.groupId,
+        name: input.name,
+        messageId: input.messageId,
+      })
+      if (res?.chatThreadId) threadId = res.chatThreadId
+    }
+    const thread: ChatThreadInfo = {
+      threadId,
+      threadName: input.name,
+      parentId: input.groupId,
+      messageId: input.messageId,
+      ownerId: uid || undefined,
+      messageCount: 0,
+      memberCount: 1,
+      createdAt: now,
+    }
+    upsertThread(thread)
+    kit.events.emit(EventNames.threadChanged, {
+      groupId: input.groupId,
+      threadId,
+      eventType: 'created',
+    })
+    return { thread }
+  })
+
+  kit.registerBuiltin<ThreadLoadListInput, ThreadLoadListOutput>(Ops.threadLoadList, async (input) => {
+    if (!client?.chatThreadManager?.getChatThreadList) {
+      return { items: Array.from(getThreadsSnapshot(input.groupId)) }
+    }
+    const page = await client.chatThreadManager.getChatThreadList({
+      parentId: input.groupId,
+      cursor: input.cursor,
+      pageSize: input.limit || 20,
+    })
+    const items = (page?.items ?? []).map((raw) => sdkThreadToKit(raw, input.groupId))
+    for (const t of items) upsertThread(t)
+    return {
+      items,
+      nextCursor: page?.cursor || undefined,
+    }
+  })
+
+  kit.registerBuiltin<ThreadFetchDetailInput, ThreadFetchDetailOutput>(
+    Ops.threadFetchDetail,
+    async (input) => {
+      if (client?.chatThreadManager?.getChatThreadInfo) {
+        const raw = await client.chatThreadManager.getChatThreadInfo({ chatThreadId: input.threadId })
+        const thread = sdkThreadToKit(raw)
+        upsertThread(thread)
+        return { thread }
+      }
+      // 无 SDK 时从本地话题缓存查找
+      for (const map of threadsMap.values()) {
+        const hit = map.get(input.threadId)
+        if (hit) return { thread: hit }
+      }
+      throw new EmKitError('threadNotFound', `emkit: thread "${input.threadId}" not found`)
+    }
+  )
+
+  kit.registerBuiltin<ThreadUpdateNameInput, void>(Ops.threadUpdateName, async (input) => {
+    if (client?.chatThreadManager?.updateChatThreadName) {
+      await client.chatThreadManager.updateChatThreadName({
+        chatThreadId: input.threadId,
+        name: input.name,
+      })
+    }
+    for (const map of threadsMap.values()) {
+      const hit = map.get(input.threadId)
+      if (hit) {
+        upsertThread({ ...hit, threadName: input.name })
+        kit.events.emit(EventNames.threadChanged, {
+          groupId: hit.parentId,
+          threadId: hit.threadId,
+          eventType: 'updated',
+        })
+        break
+      }
+    }
+  })
+
+  kit.registerBuiltin<ThreadLeaveInput, void>(Ops.threadLeave, async (input) => {
+    if (client?.chatThreadManager?.leaveChatThread) {
+      await client.chatThreadManager.leaveChatThread({ chatThreadId: input.threadId })
+    }
+  })
+
+  kit.registerBuiltin<ThreadDestroyInput, void>(Ops.threadDestroy, async (input) => {
+    if (client?.chatThreadManager?.destroyChatThread) {
+      await client.chatThreadManager.destroyChatThread({ chatThreadId: input.threadId })
+    }
+    for (const [groupId, map] of threadsMap.entries()) {
+      const hit = map.get(input.threadId)
+      if (hit) {
+        map.delete(input.threadId)
+        notifyThreads(groupId)
+        if (hit.messageId) {
+          updateMessageThreadInfo(groupId, hit.messageId, undefined)
+        }
+        kit.events.emit(EventNames.threadChanged, {
+          groupId,
+          threadId: input.threadId,
+          eventType: 'destroyed',
+        })
+        break
+      }
+    }
+  })
+
   // ── 通过 kit.onResult 把所有操作输出统一幂等写回数据层（兼容 intercept / override） ──
 
   kit.onResult(Ops.conversationLoadList.name, (_input, output) => {
@@ -1679,6 +2947,62 @@ export function setupDataLayer(
   kit.onResult(Ops.messageDelete.name, (input) => {
     const inp = input as MessageDeleteInput
     removeMessageById(inp.messageId)
+  })
+
+  // 二期操作输出幂等写回数据层（兼容宿主 intercept / override）
+  kit.onResult(Ops.messageEdit.name, (_input, output) => {
+    const out = output as MessageEditOutput | undefined
+    if (out?.message) {
+      applyMessageEdited(
+        out.message.conversationId,
+        out.message.messageId,
+        out.message.text ?? '',
+        out.message.editedAt ?? Date.now()
+      )
+    }
+  })
+
+  kit.onResult(Ops.messagePin.name, (_input, output) => {
+    const out = output as MessagePinOutput | undefined
+    if (!out?.info) return
+    const prev = getPinnedMessagesSnapshot(out.info.conversationId)
+    setPinnedMessages(out.info.conversationId, [
+      out.info,
+      ...prev.filter((p) => p.messageId !== out.info.messageId),
+    ])
+  })
+
+  kit.onResult(Ops.messageLoadPinned.name, (input, output) => {
+    const inp = input as MessageLoadPinnedInput
+    const out = output as MessageLoadPinnedOutput | undefined
+    if (out?.items) {
+      setPinnedMessages(inp.conversationId, out.items)
+    }
+  })
+
+  kit.onResult(Ops.messageTranslate.name, (_input, output) => {
+    const out = output as MessageTranslateOutput | undefined
+    if (!out?.result) return
+    const existing = getMessageSnapshot(out.result.messageId)
+    if (existing) {
+      setMessageTranslation(existing.conversationId, existing.messageId, out.result)
+    }
+  })
+
+  kit.onResult(Ops.threadCreate.name, (_input, output) => {
+    const out = output as ThreadCreateOutput | undefined
+    if (out?.thread) upsertThread(out.thread)
+  })
+
+  kit.onResult(Ops.threadLoadList.name, (_input, output) => {
+    const out = output as ThreadLoadListOutput | undefined
+    if (!out?.items) return
+    for (const t of out.items) upsertThread(t)
+  })
+
+  kit.onResult(Ops.threadFetchDetail.name, (_input, output) => {
+    const out = output as ThreadFetchDetailOutput | undefined
+    if (out?.thread) upsertThread(out.thread)
   })
 
   kit.onResult(Ops.contactLoadList.name, (_input, output) => {
@@ -2024,6 +3348,44 @@ export function setupDataLayer(
     }
   }
   kit.getGroupsSnapshot = () => Array.from(groups.values())
+
+  // 挂载二期数据层方法（置顶、表情回应、消息编辑、译文缓存、群话题）
+  kit.getPinnedMessages = getPinnedMessagesSnapshot
+  kit.subscribePinnedMessages = (conversationId, listener) => {
+    let set = pinnedMessageListeners.get(conversationId)
+    if (!set) {
+      set = new Set()
+      pinnedMessageListeners.set(conversationId, set)
+    }
+    set.add(listener)
+    // 订阅时立即同步推送当前会话置顶消息快照
+    listener(getPinnedMessagesSnapshot(conversationId))
+    return () => {
+      set?.delete(listener)
+      if (set && set.size === 0) pinnedMessageListeners.delete(conversationId)
+    }
+  }
+  kit.setPinnedMessages = setPinnedMessages
+  kit.updateMessageReactions = updateMessageReactions
+  kit.applyMessageEdited = applyMessageEdited
+  kit.setMessageTranslation = setMessageTranslation
+  kit.getThreads = getThreadsSnapshot
+  kit.subscribeThreads = (groupId, listener) => {
+    let set = threadListeners.get(groupId)
+    if (!set) {
+      set = new Set()
+      threadListeners.set(groupId, set)
+    }
+    set.add(listener)
+    // 订阅时立即同步推送当前群话题列表快照
+    listener(getThreadsSnapshot(groupId))
+    return () => {
+      set?.delete(listener)
+      if (set && set.size === 0) threadListeners.delete(groupId)
+    }
+  }
+  kit.upsertThread = upsertThread
+  kit.updateMessageThreadInfo = updateMessageThreadInfo
 
   return {
     detachSdkListeners,

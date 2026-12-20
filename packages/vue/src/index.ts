@@ -17,11 +17,19 @@ import TextBubble from './renderers/TextBubble.vue'
 import MediaBubble from './renderers/MediaBubble.vue'
 import LocationBubble from './renderers/LocationBubble.vue'
 import UserCardBubble from './renderers/UserCardBubble.vue'
+import CombineBubble from './renderers/CombineBubble.vue'
 
 import ActionSheet from './components/ActionSheet.vue'
 import PlusPanel from './components/PlusPanel.vue'
 import MessageBubble from './components/MessageBubble.vue'
 import KitHost from './components/KitHost.vue'
+import SlotOutlet from './components/SlotOutlet.vue'
+
+import QuoteComposerBar from './plugins/builtin-ui/QuoteComposerBar.vue'
+import QuoteBubbleBlock from './plugins/builtin-ui/QuoteBubbleBlock.vue'
+import EditComposerBar from './plugins/builtin-ui/EditComposerBar.vue'
+import EditedBadge from './plugins/builtin-ui/EditedBadge.vue'
+import PinnedBanner from './plugins/builtin-ui/PinnedBanner.vue'
 
 import ConversationListPage from './pages/ConversationListPage.vue'
 import ChatPage from './pages/ChatPage.vue'
@@ -39,6 +47,10 @@ import GroupInfoFormPage from './pages/GroupInfoFormPage.vue'
 import ConfirmDialogPage from './pages/ConfirmDialogPage.vue'
 import ExampleLocationPage from './pages/ExampleLocationPage.vue'
 import VoiceRecorderPage from './pages/VoiceRecorderPage.vue'
+import CombineDetailPage from './pages/CombineDetailPage.vue'
+import PinnedMessagesPage from './pages/PinnedMessagesPage.vue'
+import ForwardTargetPage from './pages/ForwardTargetPage.vue'
+import ReportMessagePage from './pages/ReportMessagePage.vue'
 
 /** 构造 Vue 版本的内置插件 UI 绑定（真实 Vue 组件替换无头占位） */
 export function createVueBuiltinUi(): BuiltinUiBindings {
@@ -55,6 +67,20 @@ export function createVueBuiltinUi(): BuiltinUiBindings {
     videoRenderer: MediaBubble,
     voiceRenderer: MediaBubble,
     textRenderer: TextBubble,
+    // 二期 5 个内置插件的页面、渲染器与插槽绑定
+    combineRenderer: CombineBubble,
+    combineDetailPage: CombineDetailPage,
+    pinnedMessagesPage: PinnedMessagesPage,
+    forwardTargetPage: ForwardTargetPage,
+    reportMessagePage: ReportMessagePage,
+    quoteComposerSlot: (ctx) => ({
+      component: QuoteComposerBar,
+      props: ctx.props,
+    }),
+    quoteBubbleTopSlot: () => QuoteBubbleBlock,
+    editComposerSlot: () => EditComposerBar,
+    editBadgeSlot: () => EditedBadge,
+    pinBannerSlot: () => PinnedBanner,
     pickImage: pickBrowserImages,
     pickVideo: pickBrowserVideo,
     pickFile: pickBrowserFile,
@@ -89,10 +115,17 @@ export {
   PlusPanel,
   MessageBubble,
   KitHost,
+  SlotOutlet,
   TextBubble,
   MediaBubble,
   LocationBubble,
   UserCardBubble,
+  CombineBubble,
+  QuoteComposerBar,
+  QuoteBubbleBlock,
+  EditComposerBar,
+  EditedBadge,
+  PinnedBanner,
   ConversationListPage,
   ChatPage,
   NewChatPage,
@@ -109,6 +142,10 @@ export {
   ConfirmDialogPage,
   ExampleLocationPage,
   VoiceRecorderPage,
+  CombineDetailPage,
+  PinnedMessagesPage,
+  ForwardTargetPage,
+  ReportMessagePage,
 }
 
 export {
@@ -130,6 +167,8 @@ export {
   useContacts,
   useContactRequests,
   useGroups,
+  usePinnedMessages,
+  useThreads,
   useViewportMode,
 } from './composables'
 

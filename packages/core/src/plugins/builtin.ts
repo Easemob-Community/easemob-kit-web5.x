@@ -6,6 +6,14 @@ import {
   PageIds,
   EventNames,
   MessageType,
+  MessageDirection,
+  ActionListIds,
+  MessageLongPressActions,
+  SlotIds,
+  BuiltinPluginIds,
+  FlowNames,
+  type Message,
+  type QuoteRef,
   type MembersSelectInput,
   type MembersSelectOutput,
   type ContactPickInput,
@@ -25,7 +33,8 @@ import {
 } from '../generated/catalog'
 import { EmCancelError } from '../errors'
 import { EXAMPLE_LOCATION } from '../location'
-import type { Ctx, EmPlugin } from '../types'
+import { formatMessagePreview } from '../data-layer'
+import type { Ctx, EmPlugin, SlotFn } from '../types'
 
 /** 内置插件所需的 UI 构件槽位，由框架包（如 @emkit/vue）提供真实组件；纯 core 环境使用无头占位。 */
 export interface BuiltinUiBindings {
@@ -53,6 +62,26 @@ export interface BuiltinUiBindings {
   voiceRenderer?: unknown
   /** 文本消息渲染器 */
   textRenderer?: unknown
+  /** 合并转发消息渲染器 */
+  combineRenderer?: unknown
+  /** 合并转发聊天记录详情页 */
+  combineDetailPage?: unknown
+  /** 会话置顶消息列表页 */
+  pinnedMessagesPage?: unknown
+  /** 消息举报页 */
+  reportMessagePage?: unknown
+  /** 转发目标会话选择页 */
+  forwardTargetPage?: unknown
+  /** 输入栏上方引用预览条插槽渲染器（挂载到 composer.top） */
+  quoteComposerSlot?: SlotFn
+  /** 气泡上方引用块插槽渲染器（挂载到 message.bubbleTop） */
+  quoteBubbleTopSlot?: SlotFn
+  /** 输入栏上方编辑条/弹窗插槽渲染器（挂载到 composer.top） */
+  editComposerSlot?: SlotFn
+  /** 消息状态区“已编辑”标注插槽渲染器（挂载到 message.status） */
+  editBadgeSlot?: SlotFn
+  /** 聊天页顶部置顶横幅插槽渲染器（挂载到 chat.banner） */
+  pinBannerSlot?: SlotFn
   /** 系统图片选择器（浏览器环境下使用 input[type=file] 或框架自定义实现） */
   pickImage?: (input: MediaPickImageInput, ctx: Ctx) => Promise<MediaPickImageOutput>
   /** 系统视频选择器 */
@@ -77,6 +106,11 @@ export const headlessBuiltinUi: BuiltinUiBindings = {
   videoRenderer: 'builtin:renderer:video',
   voiceRenderer: 'builtin:renderer:voice',
   textRenderer: 'builtin:renderer:text',
+  combineRenderer: 'builtin:renderer:combine',
+  combineDetailPage: 'builtin:combineDetail',
+  pinnedMessagesPage: 'builtin:pinnedMessages',
+  reportMessagePage: 'builtin:reportMessage',
+  forwardTargetPage: 'builtin:forwardTarget',
 }
 
 /** 工具函数：若配置了页面组件则注册到 pages 注册表。 */
@@ -293,7 +327,305 @@ export function createBuiltinDialogPlugin(ui: BuiltinUiBindings = headlessBuilti
   }
 }
 
-/** 创建全部一期内置插件列表，由 kit.setup 在加载宿主插件前按顺序自动安装。 */
+/** 工具函数：若配置了插槽渲染器则注册到 slots 注册表。 */
+function registerSlotIfPresent(api: Parameters<EmPlugin['install']>[0], slotId: string, fn?: SlotFn): void {
+  // 只有传入有效渲染函数时才注册，支持多插件有序叠加
+  if (fn !== undefined) {
+    api.slots.register(slotId, fn)
+  }
+}
+
+/**
+ * 创建内置引用回复插件（builtin.quote）：
+ * - 接管消息菜单「引用」动作，将目标消息记为当前会话待发送的引用对象
+ * - 通过 beforeSend 中间件自动写入 message.quote 与 ext.msgQuote
+ * - 挂载输入栏上方引用预览条（composer.top）与气泡上方引用块（message.bubbleTop）
+ */
+export function createBuiltinQuotePlugin(ui: BuiltinUiBindings = headlessBuiltinUi): EmPlugin {
+  // 按会话维护待发送的引用元数据（登出时清空）
+  const pendingQuotes = new Map<string, QuoteRef>()
+
+  return {
+    id: BuiltinPluginIds.quote,
+    version: '0.2.0',
+    install(api) {
+      // 监听清除/手动设置引用草稿的自定义事件
+      api.events.on(EventNames.featureCustom, (payload) => {
+        const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+        if (p.actionId === 'quote.clear') {
+          const cid = String(p.conversationId ?? '')
+          if (cid && pendingQuotes.delete(cid)) {
+            api.events.emit(EventNames.featureCustom, {
+              actionId: 'quote.changed',
+              conversationId: cid,
+              quote: null,
+            })
+          }
+        } else if (p.actionId === 'quote.set') {
+          const cid = String(p.conversationId ?? '')
+          const quote = p.quote as QuoteRef | undefined
+          if (cid && quote) {
+            pendingQuotes.set(cid, quote)
+            api.events.emit(EventNames.featureCustom, {
+              actionId: 'quote.changed',
+              conversationId: cid,
+              quote,
+            })
+          }
+        }
+      })
+
+      // 接管消息长按/悬停菜单中的「引用」动作
+      api.actions.extend(ActionListIds.messageLongPress, (defaults, _ctx, payload) => {
+        const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+        const msg = p.message as Message | undefined
+        return defaults.map((act) => {
+          if (act.id !== MessageLongPressActions.reply) return act
+          return {
+            ...act,
+            label: '引用',
+            perform: () => {
+              if (!msg) return
+              const quote: QuoteRef = {
+                msgId: msg.messageId,
+                msgSender: msg.from,
+                msgType: msg.type,
+                msgPreview: formatMessagePreview(msg),
+              }
+              pendingQuotes.set(msg.conversationId, quote)
+              api.events.emit(EventNames.featureCustom, {
+                actionId: 'quote.changed',
+                conversationId: msg.conversationId,
+                quote,
+              })
+            },
+          }
+        })
+      })
+
+      // 发送前中间件：若当前会话存在待发送引用，则写入 message.quote 与 ext.msgQuote
+      api.messages.beforeSend((message) => {
+        const pending = pendingQuotes.get(message.conversationId)
+        if (!pending) return message
+        pendingQuotes.delete(message.conversationId)
+        api.events.emit(EventNames.featureCustom, {
+          actionId: 'quote.changed',
+          conversationId: message.conversationId,
+          quote: null,
+        })
+        return {
+          ...message,
+          quote: pending,
+          ext: {
+            ...message.ext,
+            msgQuote: JSON.stringify(pending),
+          },
+        }
+      })
+
+      // 挂载输入栏引用预览条与气泡上方引用块插槽
+      if (ui.quoteComposerSlot) {
+        const innerSlot = ui.quoteComposerSlot
+        api.slots.register(SlotIds.composerTop, (ctx, model, fallback) => {
+          const convId = String(ctx.props?.conversationId ?? '')
+          return innerSlot(
+            {
+              ...ctx,
+              props: {
+                ...(ctx.props ?? {}),
+                pendingQuote: convId ? pendingQuotes.get(convId) ?? null : null,
+                onClearQuote: () => {
+                  if (!convId) return
+                  pendingQuotes.delete(convId)
+                  api.events.emit(EventNames.featureCustom, {
+                    actionId: 'quote.changed',
+                    conversationId: convId,
+                    quote: null,
+                  })
+                },
+              },
+            },
+            model,
+            fallback
+          )
+        })
+      }
+      registerSlotIfPresent(api, SlotIds.messageBubbleTop, ui.quoteBubbleTopSlot)
+    },
+    onLogout() {
+      pendingQuotes.clear()
+    },
+  }
+}
+
+/**
+ * 创建内置消息编辑插件（builtin.edit）：
+ * - 接管消息菜单「编辑」动作（仅对己方发送的文本消息可见）
+ * - 点击后在输入栏上方展开编辑条并提交 Ops.messageEdit
+ * - 挂载消息状态区「已编辑」标注插槽（message.status）
+ */
+export function createBuiltinEditPlugin(ui: BuiltinUiBindings = headlessBuiltinUi): EmPlugin {
+  return {
+    id: BuiltinPluginIds.edit,
+    version: '0.2.0',
+    install(api) {
+      api.actions.extend(ActionListIds.messageLongPress, (defaults, _ctx, payload) => {
+        const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+        const msg = p.message as Message | undefined
+        const canEdit = Boolean(
+          msg && msg.direction === MessageDirection.Send && msg.type === MessageType.Text
+        )
+        return defaults.map((act) => {
+          if (act.id !== MessageLongPressActions.edit) return act
+          return {
+            ...act,
+            label: '编辑',
+            visible: canEdit,
+            perform: () => {
+              if (!msg || !canEdit) return
+              api.events.emit(EventNames.featureCustom, {
+                actionId: 'edit.start',
+                conversationId: msg.conversationId,
+                message: msg,
+              })
+            },
+          }
+        })
+      })
+
+      // 挂载输入栏编辑条与气泡状态区“已编辑”角标插槽
+      registerSlotIfPresent(api, SlotIds.composerTop, ui.editComposerSlot)
+      registerSlotIfPresent(api, SlotIds.messageStatus, ui.editBadgeSlot)
+    },
+  }
+}
+
+/**
+ * 创建内置消息置顶插件（builtin.pin）：
+ * - 注册置顶消息列表页（PageIds.pinnedMessages）
+ * - 接管消息菜单「置顶 / 取消置顶」动作，调用 Ops.messagePin / Ops.messageUnpin
+ * - 挂载聊天页顶部置顶横幅插槽（chat.banner）
+ */
+export function createBuiltinPinPlugin(ui: BuiltinUiBindings = headlessBuiltinUi): EmPlugin {
+  return {
+    id: BuiltinPluginIds.pin,
+    version: '0.2.0',
+    install(api) {
+      registerPageIfPresent(api, PageIds.pinnedMessages, ui.pinnedMessagesPage)
+
+      api.actions.extend(ActionListIds.messageLongPress, (defaults, ctx, payload) => {
+        const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+        const msg = p.message as Message | undefined
+        const messageId = String(p.messageId ?? msg?.messageId ?? '')
+        const isPinned = Boolean(msg?.isPinned)
+        return defaults.map((act) => {
+          if (act.id !== MessageLongPressActions.pin) return act
+          return {
+            ...act,
+            label: isPinned ? '取消置顶' : '置顶',
+            perform: async () => {
+              if (!messageId || !ctx.run) return
+              if (isPinned) {
+                await ctx.run(Ops.messageUnpin, { messageId })
+              } else {
+                await ctx.run(Ops.messagePin, { messageId })
+              }
+            },
+          }
+        })
+      })
+
+      registerSlotIfPresent(api, SlotIds.chatBanner, ui.pinBannerSlot)
+    },
+  }
+}
+
+/**
+ * 创建内置消息转发与多选插件（builtin.forward）：
+ * - 注册合并转发消息渲染器（MessageType.Combine）与聊天记录详情页（PageIds.combineDetail）
+ * - 注册转发目标会话选择页（PageIds.forwardTarget）
+ * - 接管消息菜单「转发」与「多选」动作
+ */
+export function createBuiltinForwardPlugin(ui: BuiltinUiBindings = headlessBuiltinUi): EmPlugin {
+  return {
+    id: BuiltinPluginIds.forward,
+    version: '0.2.0',
+    install(api) {
+      registerRendererIfPresent(api, MessageType.Combine, ui.combineRenderer)
+      registerPageIfPresent(api, PageIds.combineDetail, ui.combineDetailPage)
+      registerPageIfPresent(api, PageIds.forwardTarget, ui.forwardTargetPage)
+
+      api.actions.extend(ActionListIds.messageLongPress, (defaults, ctx, payload) => {
+        const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+        const msg = p.message as Message | undefined
+        const messageId = String(p.messageId ?? msg?.messageId ?? '')
+        const conversationId = String(p.conversationId ?? msg?.conversationId ?? '')
+        return defaults.map((act) => {
+          if (act.id === MessageLongPressActions.forward) {
+            return {
+              ...act,
+              label: '转发',
+              perform: async () => {
+                if (!messageId || !ctx.runFlow) return
+                await ctx.runFlow(FlowNames.messageForwardFlow, {
+                  messageIds: [messageId],
+                })
+              },
+            }
+          }
+          if (act.id === MessageLongPressActions.multiSelect) {
+            return {
+              ...act,
+              label: '多选',
+              perform: () => {
+                api.events.emit(EventNames.featureCustom, {
+                  actionId: 'multiSelect.start',
+                  conversationId,
+                  messageId,
+                })
+              },
+            }
+          }
+          return act
+        })
+      })
+    },
+  }
+}
+
+/**
+ * 创建内置消息举报插件（builtin.report）：
+ * - 注册消息举报页（PageIds.reportMessage）
+ * - 接管消息菜单「举报」动作，启动 message.reportFlow 流程
+ */
+export function createBuiltinReportPlugin(ui: BuiltinUiBindings = headlessBuiltinUi): EmPlugin {
+  return {
+    id: BuiltinPluginIds.report,
+    version: '0.2.0',
+    install(api) {
+      registerPageIfPresent(api, PageIds.reportMessage, ui.reportMessagePage)
+
+      api.actions.extend(ActionListIds.messageLongPress, (defaults, ctx, payload) => {
+        const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
+        const msg = p.message as Message | undefined
+        const messageId = String(p.messageId ?? msg?.messageId ?? '')
+        return defaults.map((act) => {
+          if (act.id !== MessageLongPressActions.report) return act
+          return {
+            ...act,
+            label: '举报',
+            perform: async () => {
+              if (!messageId || !ctx.runFlow) return
+              await ctx.runFlow(FlowNames.messageReportFlow, { messageId })
+            },
+          }
+        })
+      })
+    },
+  }
+}
+
+/** 创建全部内置插件列表（含一期 5 个与二期 5 个），由 kit.setup 在加载宿主插件前按顺序自动安装。 */
 export function createBuiltinPlugins(ui: BuiltinUiBindings = headlessBuiltinUi): EmPlugin[] {
   return [
     createBuiltinLocationPlugin(ui),
@@ -301,5 +633,10 @@ export function createBuiltinPlugins(ui: BuiltinUiBindings = headlessBuiltinUi):
     createBuiltinMediaPlugin(ui),
     createBuiltinVoicePlugin(ui),
     createBuiltinDialogPlugin(ui),
+    createBuiltinQuotePlugin(ui),
+    createBuiltinEditPlugin(ui),
+    createBuiltinPinPlugin(ui),
+    createBuiltinForwardPlugin(ui),
+    createBuiltinReportPlugin(ui),
   ]
 }

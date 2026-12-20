@@ -32,6 +32,8 @@ import type {
   GroupLoadMembersOutput,
   GroupLoadJoinedInput,
   MessageSendOutput,
+  ForwardTarget,
+  ThreadCreateOutput,
 } from './generated/catalog'
 import type { Ctx, EmFlow, EmFlowStep, StepResult, FlowOutcome } from './types'
 import { StepResult as SR, createEmFlow } from './types'
@@ -484,13 +486,116 @@ export function createBuiltinFlows(): EmFlow<FlowData>[] {
     ])
   )
 
+  // ── 二期消息高阶流程（逐条转发 / 合并转发 / 举报 / 创建话题） ────────────────
+
+  flows.push(
+    createEmFlow<FlowData>(FlowNames.messageForwardFlow, [
+      makeStep('selectTarget', [], async (ctx) => {
+        // 打开转发目标选择页，由用户勾选好友或群聊作为转发目标
+        const result = await ctx.presentForResult<{ targets: ForwardTarget[] }>({
+          type: PageIds.forwardTarget,
+          props: {
+            mode: 'single',
+            messageIds: Array.isArray(ctx.data.messageIds) ? ctx.data.messageIds : [],
+          },
+        })
+        if (result.kind === 'back') return SR.back()
+        return SR.ok({ targets: result.value.targets ?? [] })
+      }),
+      makeStep('forward', [Ops.messageForward.name], async (ctx) => {
+        const messageIds = Array.isArray(ctx.data.messageIds) ? (ctx.data.messageIds as string[]) : []
+        const targets = Array.isArray(ctx.data.targets) ? (ctx.data.targets as ForwardTarget[]) : []
+        if (messageIds.length > 0 && targets.length > 0) {
+          await ctx.run(Ops.messageForward, { messageIds, targets })
+        }
+        return SR.ok({})
+      }),
+    ])
+  )
+
+  flows.push(
+    createEmFlow<FlowData>(FlowNames.messageForwardCombineFlow, [
+      makeStep('selectTarget', [], async (ctx) => {
+        // 打开转发目标选择页，确认合并转发的目标会话
+        const result = await ctx.presentForResult<{ targets: ForwardTarget[] }>({
+          type: PageIds.forwardTarget,
+          props: {
+            mode: 'combine',
+            messageIds: Array.isArray(ctx.data.messageIds) ? ctx.data.messageIds : [],
+          },
+        })
+        if (result.kind === 'back') return SR.back()
+        return SR.ok({ targets: result.value.targets ?? [] })
+      }),
+      makeStep('forwardCombine', [Ops.messageForwardCombine.name], async (ctx) => {
+        const messageIds = Array.isArray(ctx.data.messageIds) ? (ctx.data.messageIds as string[]) : []
+        const targets = Array.isArray(ctx.data.targets) ? (ctx.data.targets as ForwardTarget[]) : []
+        if (messageIds.length > 0 && targets.length > 0) {
+          await ctx.run(Ops.messageForwardCombine, {
+            messageIds,
+            targets,
+            title: str(ctx.data.title) ?? '聊天记录',
+            summary: str(ctx.data.summary) ?? '',
+            compatibleText: str(ctx.data.compatibleText),
+          })
+        }
+        return SR.ok({})
+      }),
+    ])
+  )
+
+  flows.push(
+    createEmFlow<FlowData>(FlowNames.messageReportFlow, [
+      makeStep('fillReason', [], async (ctx) => {
+        // 打开消息举报页，选择举报类别并选填补充说明
+        const result = await ctx.presentForResult<{ tag: string; reason?: string }>({
+          type: PageIds.reportMessage,
+          props: {
+            messageId: str(ctx.data.messageId) ?? '',
+          },
+        })
+        if (result.kind === 'back') return SR.back()
+        return SR.ok({ tag: result.value.tag, reason: result.value.reason })
+      }),
+      makeStep('report', [Ops.messageReport.name], async (ctx) => {
+        await ctx.run(Ops.messageReport, {
+          messageId: String(ctx.data.messageId ?? ''),
+          tag: String(ctx.data.tag ?? '其他'),
+          reason: str(ctx.data.reason),
+        })
+        return SR.ok({})
+      }),
+    ])
+  )
+
+  flows.push(
+    createEmFlow<FlowData>(FlowNames.threadCreateFlow, [
+      makeStep('create', [Ops.threadCreate.name], async (ctx) => {
+        // 调用 thread.create 创建群话题，并把新 threadId 存入流程数据
+        const res: ThreadCreateOutput = await ctx.run(Ops.threadCreate, {
+          groupId: String(ctx.data.groupId ?? ''),
+          messageId: String(ctx.data.messageId ?? ''),
+          name: str(ctx.data.name) ?? '话题讨论',
+        })
+        return SR.ok({ threadId: res.thread.threadId })
+      }),
+      navStep('openThread', { type: PageIds.threadChat }, (data) => ({
+        groupId: String(data.groupId ?? ''),
+        threadId: String(data.threadId ?? ''),
+      })),
+    ])
+  )
+
   return flows
 }
 
-/** 组装流程操作的返回输出（只有 group.createFlow 返回非空输出）。 */
+/** 组装流程操作的返回输出（group.createFlow 与 thread.createFlow 返回非空输出）。 */
 export function flowOutput(flowName: string, output: Record<string, unknown>): unknown {
   if (flowName === FlowNames.groupCreateFlow) {
     return { groupId: String(output.groupId ?? '') }
+  }
+  if (flowName === FlowNames.threadCreateFlow) {
+    return { threadId: String(output.threadId ?? '') }
   }
   return undefined
 }

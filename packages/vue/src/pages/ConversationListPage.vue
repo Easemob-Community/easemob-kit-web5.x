@@ -169,6 +169,8 @@ function previewOf(conv: Conversation): string {
       return `[位置] ${m.location?.name ?? ''}`
     case MessageType.UserCard:
       return `[名片] ${m.card?.nickname ?? m.card?.userId ?? ''}`
+    case MessageType.Combine:
+      return '[聊天记录]'
     default:
       return m.text ?? ''
   }

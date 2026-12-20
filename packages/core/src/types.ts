@@ -157,12 +157,20 @@ export type FlowOutcome =
 
 export type IntentHandler<P> = (payload: P, ctx: PageContext) => unknown
 
-/** 页面上下文：回调（拦截器、意图处理器、事件监听）看到的当前 kit 页面信息。 */
+/** 页面上下文：回调（拦截器、意图处理器、动作扩展、事件监听）看到的当前 kit 页面信息与运行时能力。 */
 export interface PageContext {
   /** 当前页面上下文（也是 Ctx.page）：宿主路由实例、DOM 容器等，由导航适配层提供。 */
   readonly page: unknown
   /** 当前流程会话 id（在流程内时）。 */
   readonly sessionId?: string
+  /** 在回调中调用已注册操作（走完整拦截链与数据层写回）。 */
+  readonly run?: <I, O>(op: Op<I, O>, input: I) => Promise<O>
+  /** 在回调中启动命名流程。 */
+  readonly runFlow?: (flowName: string, initialData?: Record<string, unknown>) => Promise<FlowOutcome>
+  /** 在回调中打开目的地页面。 */
+  readonly presentPage?: (descriptor: PageDescriptor) => void
+  /** 在回调中发出命名意图。 */
+  readonly emitIntent?: <P>(intent: Intent<P>, payload: P) => Promise<unknown>
 }
 
 // ── 操作实现 ──────────────────────────────────────────────────────────────────
@@ -343,6 +351,52 @@ export interface KitData {
   /** 订阅已加入群列表。 */
   subscribeGroups(listener: (groups: readonly import('./generated/catalog').Group[]) => void): () => void
   getGroupsSnapshot(): readonly import('./generated/catalog').Group[]
+  /** 获取指定会话的置顶消息列表快照。 */
+  getPinnedMessages(conversationId: string): readonly import('./generated/catalog').PinnedMessageInfo[]
+  /** 订阅指定会话的置顶消息列表变化。 */
+  subscribePinnedMessages(
+    conversationId: string,
+    listener: (items: readonly import('./generated/catalog').PinnedMessageInfo[]) => void
+  ): () => void
+  /** 全量设置指定会话的置顶消息列表（按 messageId 幂等写入并同步消息 isPinned 状态）。 */
+  setPinnedMessages(
+    conversationId: string,
+    items: readonly import('./generated/catalog').PinnedMessageInfo[]
+  ): void
+  /** 更新指定消息的表情回应列表并通知消息窗口订阅者。 */
+  updateMessageReactions(
+    conversationId: string,
+    messageId: string,
+    reactions: readonly import('./generated/catalog').ReactionItem[]
+  ): void
+  /** 应用消息文本编辑结果并标记 isEdited / editedAt。 */
+  applyMessageEdited(
+    conversationId: string,
+    messageId: string,
+    newText: string,
+    editedAt: number
+  ): void
+  /** 设置或清除指定消息的译文缓存并通知消息窗口订阅者。 */
+  setMessageTranslation(
+    conversationId: string,
+    messageId: string,
+    translation: import('./generated/catalog').TranslationResult | undefined
+  ): void
+  /** 获取指定群组的话题列表快照。 */
+  getThreads(groupId: string): readonly import('./generated/catalog').ChatThreadInfo[]
+  /** 订阅指定群组的话题列表变化。 */
+  subscribeThreads(
+    groupId: string,
+    listener: (items: readonly import('./generated/catalog').ChatThreadInfo[]) => void
+  ): () => void
+  /** 幂等写入或更新单条群话题信息。 */
+  upsertThread(thread: import('./generated/catalog').ChatThreadInfo): void
+  /** 更新指定消息关联的话题摘要信息并通知消息窗口订阅者。 */
+  updateMessageThreadInfo(
+    conversationId: string,
+    messageId: string,
+    threadInfo: import('./generated/catalog').ChatThreadInfo | undefined
+  ): void
 }
 
 export type PageId = (typeof PageIds)[keyof typeof PageIds]
