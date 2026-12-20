@@ -25,7 +25,13 @@
       </div>
 
       <div class="emk-msg-bubble-line">
-        <div class="emk-msg-bubble" :class="isSelf ? 'emk-msg-bubble--self' : 'emk-msg-bubble--peer'">
+        <div
+          class="emk-msg-bubble"
+          :class="[
+            isFrameless ? 'emk-msg-bubble--frameless' : isSelf ? 'emk-msg-bubble--self' : 'emk-msg-bubble--peer',
+          ]"
+          :data-emk-frameless="isFrameless ? 'true' : undefined"
+        >
           <slot :message="message">
             <component
               :is="resolvedRenderer"
@@ -54,6 +60,7 @@ import {
   defaultKit,
   MessageDirection,
   MessageStatus,
+  MessageType,
   Ops,
   type Kit,
   type Message,
@@ -72,9 +79,20 @@ const props = withDefaults(
   }
 )
 
+// 悬停状态（用于桌面端展示快捷操作栏）
 const hovered = ref(false)
+// 是否为当前登录用户发出的消息
 const isSelf = computed(() => props.message.direction === MessageDirection.Send)
+// 图片、视频、文件采用微信风无外框卡片样式，去除多余气泡底色与内边距
+const isFrameless = computed(
+  () =>
+    props.message.type === MessageType.Image ||
+    props.message.type === MessageType.Video ||
+    props.message.type === MessageType.File
+)
+// 头像占位首字母
 const senderInitial = computed(() => (props.message.from || '?').slice(0, 1).toUpperCase())
+// 解析当前消息类型对应的渲染器组件
 const resolvedRenderer = computed(() => props.kit.messages.getRenderer(props.message.type))
 
 function isComponent(val: unknown): val is Record<string, unknown> {
@@ -162,6 +180,13 @@ function onResend(): void {
 .emk-msg-bubble--peer {
   background: var(--emk-bubble-peer, #ffffff);
   color: var(--emk-bubble-peer-ink, #16201e);
+}
+/* 图片 / 视频 / 文件无外框模式：移除外层底色、内边距与多余阴影 */
+.emk-msg-bubble--frameless {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
 }
 .emk-msg-more-btn {
   border: 1px solid var(--emk-line, #e4e9e7);

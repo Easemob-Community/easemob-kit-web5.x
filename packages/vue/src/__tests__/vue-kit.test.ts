@@ -22,6 +22,12 @@ import {
   Ops,
   PlusPanel,
   registerVuePages,
+  calcVoiceWidthPx,
+  formatFileSize,
+  formatMessageTimeGroup,
+  formatVideoDuration,
+  getFileBadgeInfo,
+  shouldShowTimeDivider,
   type Kit,
 } from '../index'
 
@@ -281,5 +287,235 @@ describe('@emkit/vue 一期组件与交互', () => {
 
     expect(sent).toEqual([{ userId: 'charlie', reason: '交个朋友' }])
     wrapper.unmount()
+  })
+
+  it('时间分组格式化与 5 分钟间隔判定：覆盖今天/昨天/一周内/更早及 ChatPage 居中时间条', async () => {
+    // 固定基准时间：2026-12-20 15:30:00（星期日）
+    const now = new Date(2026, 11, 20, 15, 30, 0).getTime()
+    // 今天 HH:mm
+    const todayTs = new Date(2026, 11, 20, 9, 5, 0).getTime()
+    expect(formatMessageTimeGroup(todayTs, now)).toBe('09:05')
+    // 昨天 昨天 HH:mm
+    const yesterdayTs = new Date(2026, 11, 19, 21, 18, 0).getTime()
+    expect(formatMessageTimeGroup(yesterdayTs, now)).toBe('昨天 21:18')
+    // 一周内（3 天前 2026-12-17 星期四）星期X HH:mm
+    const inWeekTs = new Date(2026, 11, 17, 14, 2, 0).getTime()
+    expect(formatMessageTimeGroup(inWeekTs, now)).toBe('星期四 14:02')
+    // 更早（10 天前 2026-12-10）M月d日 HH:mm
+    const earlierTs = new Date(2026, 11, 10, 8, 45, 0).getTime()
+    expect(formatMessageTimeGroup(earlierTs, now)).toBe('12月10日 08:45')
+
+    // 5 分钟阈值判断
+    expect(shouldShowTimeDivider(todayTs)).toBe(true)
+    expect(shouldShowTimeDivider(todayTs + 3 * 60 * 1000, todayTs)).toBe(false)
+    expect(shouldShowTimeDivider(todayTs + 6 * 60 * 1000, todayTs)).toBe(true)
+
+    // ChatPage 渲染 3 条消息：前两条间隔 2 分钟合并为 1 条时间头，第 3 条间隔 8 分钟再显示 1 条时间头
+    const t0 = now - 20 * 60 * 1000
+    kit.override(Ops.messageLoadHistory, async () => ({
+      items: [
+        {
+          messageId: 'm_t1',
+          localId: 'm_t1',
+          conversationId: 'peer_time',
+          conversationType: ConversationType.Single,
+          from: 'peer_time',
+          to: 'me',
+          type: MessageType.Text,
+          text: '第一条',
+          timestamp: t0,
+          localTimestamp: t0,
+          status: MessageStatus.Received,
+          direction: MessageDirection.Receive,
+          ext: {},
+        },
+        {
+          messageId: 'm_t2',
+          localId: 'm_t2',
+          conversationId: 'peer_time',
+          conversationType: ConversationType.Single,
+          from: 'me',
+          to: 'peer_time',
+          type: MessageType.Text,
+          text: '两分钟后',
+          timestamp: t0 + 2 * 60 * 1000,
+          localTimestamp: t0 + 2 * 60 * 1000,
+          status: MessageStatus.Sent,
+          direction: MessageDirection.Send,
+          ext: {},
+        },
+        {
+          messageId: 'm_t3',
+          localId: 'm_t3',
+          conversationId: 'peer_time',
+          conversationType: ConversationType.Single,
+          from: 'peer_time',
+          to: 'me',
+          type: MessageType.Text,
+          text: '八分钟后',
+          timestamp: t0 + 10 * 60 * 1000,
+          localTimestamp: t0 + 10 * 60 * 1000,
+          status: MessageStatus.Received,
+          direction: MessageDirection.Receive,
+          ext: {},
+        },
+      ],
+      hasMore: false,
+    }))
+
+    const chatWrapper = mount(ChatPage, {
+      props: { kit, conversationId: 'peer_time', type: ConversationType.Single },
+    })
+    await flushPromises()
+    expect(chatWrapper.findAll('[data-emk-time-divider]').length).toBe(2)
+    chatWrapper.unmount()
+  })
+
+  it('微信风富媒体气泡：纯净图片全屏预览、视频时长与播放弹窗、文件卡片与语音声波动画', async () => {
+    // 1. 纯净圆角图片气泡：无外框标记 + 点击弹出全屏大图预览
+    const imgWrapper = mount(MessageBubble, {
+      props: {
+        kit,
+        message: {
+          messageId: 'm_img_1',
+          localId: 'm_img_1',
+          conversationId: 'peer_1',
+          conversationType: ConversationType.Single,
+          from: 'me',
+          to: 'peer_1',
+          type: MessageType.Image,
+          attachment: {
+            remoteUrl: 'https://example.com/photo.jpg',
+            thumbnailUrl: 'https://example.com/photo-thumb.jpg',
+            fileName: 'photo.jpg',
+          },
+          timestamp: Date.now(),
+          localTimestamp: Date.now(),
+          status: MessageStatus.Sent,
+          direction: MessageDirection.Send,
+          ext: {},
+        },
+      },
+    })
+    expect(imgWrapper.find('[data-emk-frameless="true"]').exists()).toBe(true)
+    await imgWrapper.find('[data-emk-image-trigger]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-emk-image-lightbox]')).not.toBeNull()
+    ;(document.body.querySelector('[data-emk-lightbox-close]') as HTMLButtonElement | null)?.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-emk-image-lightbox]')).toBeNull()
+    imgWrapper.unmount()
+
+    // 2. 微信风视频气泡：M:SS 格式化时长 + 点击弹出 <video controls autoplay> 模态窗
+    expect(formatVideoDuration(5000)).toBe('0:05')
+    expect(formatVideoDuration(83000)).toBe('1:23')
+    const vidWrapper = mount(MessageBubble, {
+      props: {
+        kit,
+        message: {
+          messageId: 'm_vid_1',
+          localId: 'm_vid_1',
+          conversationId: 'peer_1',
+          conversationType: ConversationType.Single,
+          from: 'me',
+          to: 'peer_1',
+          type: MessageType.Video,
+          attachment: {
+            remoteUrl: 'https://example.com/demo.mp4',
+            thumbnailUrl: 'https://example.com/demo-cover.jpg',
+            fileName: 'demo.mp4',
+            durationMs: 65000,
+          },
+          timestamp: Date.now(),
+          localTimestamp: Date.now(),
+          status: MessageStatus.Sent,
+          direction: MessageDirection.Send,
+          ext: {},
+        },
+      },
+    })
+    expect(vidWrapper.find('[data-emk-frameless="true"]').exists()).toBe(true)
+    expect(vidWrapper.find('[data-emk-video-duration]').text()).toBe('1:05')
+    await vidWrapper.find('[data-emk-video-trigger]').trigger('click')
+    await flushPromises()
+    const videoPlayer = document.body.querySelector('[data-emk-video-player]') as HTMLVideoElement | null
+    expect(videoPlayer).not.toBeNull()
+    expect(videoPlayer?.hasAttribute('controls')).toBe(true)
+    expect(videoPlayer?.hasAttribute('autoplay')).toBe(true)
+    ;(document.body.querySelector('[data-emk-lightbox-close]') as HTMLButtonElement | null)?.click()
+    await flushPromises()
+    vidWrapper.unmount()
+
+    // 3. 微信风文件卡片：大小格式化（B / KB / M）与扩展名着色
+    expect(formatFileSize(512)).toBe('512 B')
+    expect(formatFileSize(2048)).toBe('2.0 KB')
+    expect(formatFileSize(3 * 1024 * 1024)).toBe('3.0 M')
+    expect(getFileBadgeInfo('设计规范.pdf').color).toBe('#E5484D')
+    expect(getFileBadgeInfo('需求文档.docx').color).toBe('#2B6DE9')
+    const fileWrapper = mount(MessageBubble, {
+      props: {
+        kit,
+        message: {
+          messageId: 'm_file_1',
+          localId: 'm_file_1',
+          conversationId: 'peer_1',
+          conversationType: ConversationType.Single,
+          from: 'peer_1',
+          to: 'me',
+          type: MessageType.File,
+          attachment: {
+            remoteUrl: 'https://example.com/report.pdf',
+            fileName: '2026年度技术架构评审报告.pdf',
+            sizeBytes: 2.5 * 1024 * 1024,
+          },
+          timestamp: Date.now(),
+          localTimestamp: Date.now(),
+          status: MessageStatus.Received,
+          direction: MessageDirection.Receive,
+          ext: {},
+        },
+      },
+    })
+    expect(fileWrapper.find('[data-emk-frameless="true"]').exists()).toBe(true)
+    expect(fileWrapper.find('[data-emk-file-name]').text()).toBe('2026年度技术架构评审报告.pdf')
+    expect(fileWrapper.find('[data-emk-file-size]').text()).toBe('2.5 M')
+    fileWrapper.unmount()
+
+    // 4. 微信风语音条：弹性宽度 + 三道声波 SVG + 点击触发律动动画、再点击停止
+    expect(calcVoiceWidthPx(3000)).toBeGreaterThanOrEqual(76)
+    expect(calcVoiceWidthPx(30000)).toBeGreaterThan(calcVoiceWidthPx(3000))
+    const voiceWrapper = mount(MessageBubble, {
+      props: {
+        kit,
+        message: {
+          messageId: 'm_voice_1',
+          localId: 'm_voice_1',
+          conversationId: 'peer_1',
+          conversationType: ConversationType.Single,
+          from: 'me',
+          to: 'peer_1',
+          type: MessageType.Voice,
+          attachment: {
+            durationMs: 3000,
+          },
+          timestamp: Date.now(),
+          localTimestamp: Date.now(),
+          status: MessageStatus.Sent,
+          direction: MessageDirection.Send,
+          ext: {},
+        },
+      },
+    })
+    const voiceBtn = voiceWrapper.find('[data-emk-voice-trigger]')
+    expect(voiceBtn.find('[data-emk-voice-duration]').text()).toBe('3"')
+    expect(voiceBtn.find('.emk-voice-wave--self').exists()).toBe(true)
+    expect(voiceBtn.classes()).not.toContain('is-playing')
+    // 点击开始播放并启动声波动画
+    await voiceBtn.trigger('click')
+    expect(voiceBtn.classes()).toContain('is-playing')
+    // 再次点击停止动画
+    await voiceBtn.trigger('click')
+    expect(voiceBtn.classes()).not.toContain('is-playing')
+    voiceWrapper.unmount()
   })
 })

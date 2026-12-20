@@ -38,12 +38,17 @@
       <div class="emk-load-more-wrap">
         <button type="button" class="emk-load-more-btn" @click="onLoadHistory">加载更多历史消息</button>
       </div>
-      <MessageBubble
-        v-for="msg in messages"
-        :key="msg.messageId"
-        :message="msg"
-        :kit="kit"
-      />
+      <template v-for="(msg, index) in messages" :key="msg.messageId">
+        <!-- 相邻消息间隔超过 5 分钟（或首条消息）显示一条居中时间分组标签 -->
+        <div
+          v-if="hasTimeDivider(index)"
+          class="emk-time-divider"
+          data-emk-time-divider
+        >
+          <span class="emk-time-divider-pill">{{ formatDividerTime(msg) }}</span>
+        </div>
+        <MessageBubble :message="msg" :kit="kit" />
+      </template>
     </div>
 
     <!-- 桌面模式：设计稿 W2 风格（工具图标栏 + 多行输入框 + 底部提示与发送按钮） -->
@@ -149,10 +154,12 @@ import {
   MessageType,
   Ops,
   type Kit,
+  type Message,
 } from '@emkit/core'
 import { useMessages } from '../composables'
 import MessageBubble from '../components/MessageBubble.vue'
 import PlusPanel from '../components/PlusPanel.vue'
+import { formatMessageTimeGroup, shouldShowTimeDivider } from '../utils/message-format'
 
 const props = withDefaults(
   defineProps<{
@@ -207,6 +214,24 @@ const quickTools = computed(() =>
     .slice(0, 5)
     .map((a) => (a.id === ComposerPlusActions.image ? { ...a, label: '图片' } : a))
 )
+
+/** 获取消息有效时间戳（优先服务端 timestamp，回退 localTimestamp） */
+function getMessageTime(msg?: Message): number {
+  return msg?.timestamp || msg?.localTimestamp || 0
+}
+
+/** 判断指定索引的消息前是否展示居中时间分组条 */
+function hasTimeDivider(index: number): boolean {
+  const current = messages.value[index]
+  if (!current) return false
+  const prev = index > 0 ? messages.value[index - 1] : undefined
+  return shouldShowTimeDivider(getMessageTime(current), prev ? getMessageTime(prev) : undefined)
+}
+
+/** 格式化消息的居中时间分组标签文本 */
+function formatDividerTime(msg: Message): string {
+  return formatMessageTimeGroup(getMessageTime(msg))
+}
 
 function openCurrent(): void {
   if (!props.conversationId) return
@@ -396,6 +421,21 @@ function onOpenDetail(): void {
   color: var(--emk-brand, #0e8a78);
   font-size: 12px;
   cursor: pointer;
+}
+/* 居中时间分组条 */
+.emk-time-divider {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 0 4px;
+}
+.emk-time-divider-pill {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--emk-muted, #7e8c88);
+  padding: 2px 8px;
+  border-radius: 6px;
+  user-select: none;
 }
 
 /* 桌面端多行输入区（对齐设计稿 W2） */

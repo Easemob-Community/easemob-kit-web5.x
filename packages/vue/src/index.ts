@@ -134,5 +134,17 @@ export {
 
 export { LIGHT_THEME_TOKENS, DARK_THEME_TOKENS, buildThemeStyle } from './theme'
 
+export {
+  MESSAGE_TIME_GROUP_THRESHOLD_MS,
+  shouldShowTimeDivider,
+  formatMessageTimeGroup,
+  formatVideoDuration,
+  formatVoiceDuration,
+  calcVoiceWidthPx,
+  formatFileSize,
+  getFileBadgeInfo,
+  type FileBadgeInfo,
+} from './utils/message-format'
+
 // 重新导出 @emkit/core 的全部公开能力，宿主只需引入 @emkit/vue 单包
 export * from '@emkit/core'
