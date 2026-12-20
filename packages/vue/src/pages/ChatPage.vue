@@ -118,7 +118,7 @@
       />
     </div>
 
-    <!-- 桌面模式：工具栏 + 多行底对齐输入行（语音/textarea/emoji/加号） + 底部提示与发送按钮 -->
+    <!-- 桌面模式：工具栏 + 多行底对齐输入行（textarea/emoji/加号，Web 端不展示语音发送入口） + 底部提示与发送按钮 -->
     <div v-if="!multiSelectMode && desktop" class="emk-desktop-composer" data-emk-desktop-composer>
       <slot name="composer">
         <div class="emk-desktop-tools">
@@ -134,24 +134,8 @@
           </button>
         </div>
 
-        <!-- 多行输入行：textarea 自动撑高时左右图标按钮统一 align-items: flex-end 底对齐 -->
+        <!-- 多行输入行：textarea 自动撑高时右侧图标按钮统一 align-items: flex-end 底对齐 -->
         <div class="emk-composer-row emk-desktop-input-row" data-emk-composer-row>
-          <button
-            type="button"
-            class="emk-composer-icon-btn"
-            data-emk-voice-toggle
-            title="语音"
-            aria-label="语音输入"
-            @click="onVoiceTap"
-          >
-            <svg class="emk-composer-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8" />
-              <path d="M9.6 9.8a3.2 3.2 0 0 1 0 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-              <path d="M12.4 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-              <circle cx="7.4" cy="12" r="1.1" fill="currentColor" />
-            </svg>
-          </button>
-
           <textarea
             ref="desktopTextareaRef"
             v-model="draft"
@@ -211,25 +195,9 @@
       </slot>
     </div>
 
-    <!-- 移动模式：统一图标尺寸 + 多行自动撑高 textarea + 左右图标按钮底对齐 -->
+    <!-- 移动模式：统一图标尺寸 + 多行自动撑高 textarea + 右侧图标按钮底对齐（Web 端不展示语音发送入口） -->
     <div v-else-if="!multiSelectMode" class="emk-chat-composer emk-composer-row" data-emk-composer-row>
       <slot name="composer">
-        <button
-          type="button"
-          class="emk-composer-icon-btn"
-          data-emk-voice-toggle
-          title="语音"
-          aria-label="语音输入"
-          @click="onVoiceTap"
-        >
-          <svg class="emk-composer-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <path d="M9.6 9.8a3.2 3.2 0 0 1 0 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            <path d="M12.4 7.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            <circle cx="7.4" cy="12" r="1.1" fill="currentColor" />
-          </svg>
-        </button>
-
         <textarea
           ref="mobileTextareaRef"
           v-model="draft"
@@ -493,18 +461,6 @@ function toggleEmojiPanel(): void {
 function appendEmoji(emoji: string): void {
   draft.value += emoji
   void nextTick(syncTextareaHeight)
-}
-
-/** 点击语音图标按钮：触发内置语音录制发送流程 */
-function onVoiceTap(): void {
-  plusOpen.value = false
-  emojiOpen.value = false
-  void props.kit
-    .runFlow(FlowNames.messageSendVoiceFlow, {
-      conversationId: props.conversationId,
-      type: props.type,
-    })
-    .catch(() => {})
 }
 
 // 草稿内容变化时同步刷新多行输入框高度

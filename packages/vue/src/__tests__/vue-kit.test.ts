@@ -520,7 +520,7 @@ describe('@emkit/vue 一期组件与交互', () => {
     voiceWrapper.unmount()
   })
 
-  it('底部输入栏统一语音/emoji/加号图标尺寸，且移动与桌面模式均采用多行底对齐 textarea', async () => {
+  it('底部输入栏统一 emoji/加号图标尺寸且不展示语音发送按钮，移动与桌面模式均采用多行底对齐 textarea', async () => {
     // 移动端模式验证
     const mobileChat = mount(ChatPage, {
       props: { kit, conversationId: 'peer_input', type: ConversationType.Single, desktop: false },
@@ -528,10 +528,10 @@ describe('@emkit/vue 一期组件与交互', () => {
     const mobileRow = mobileChat.find('[data-emk-composer-row]')
     expect(mobileRow.exists()).toBe(true)
     expect(mobileRow.find('textarea[data-emk-composer-input]').exists()).toBe(true)
-    // 语音、emoji、加号三个按钮统一使用相同图标按钮类与 24x24 SVG
+    // Web 端不支持语音发送，仅保留 emoji 与加号两个统一尺寸图标按钮
     const mobileIcons = mobileRow.findAll('.emk-composer-icon-btn')
-    expect(mobileIcons.length).toBe(3)
-    expect(mobileRow.find('[data-emk-voice-toggle] .emk-composer-icon-svg').exists()).toBe(true)
+    expect(mobileIcons.length).toBe(2)
+    expect(mobileRow.find('[data-emk-voice-toggle]').exists()).toBe(false)
     expect(mobileRow.find('[data-emk-emoji-toggle] .emk-composer-icon-svg').exists()).toBe(true)
     expect(mobileRow.find('[data-emk-plus-toggle] .emk-composer-icon-svg').exists()).toBe(true)
 
@@ -549,7 +549,8 @@ describe('@emkit/vue 一期组件与交互', () => {
     const desktopRow = desktopChat.find('[data-emk-composer-row]')
     expect(desktopRow.exists()).toBe(true)
     expect(desktopRow.find('textarea[data-emk-composer-input]').exists()).toBe(true)
-    expect(desktopRow.findAll('.emk-composer-icon-btn').length).toBe(3)
+    expect(desktopRow.findAll('.emk-composer-icon-btn').length).toBe(2)
+    expect(desktopRow.find('[data-emk-voice-toggle]').exists()).toBe(false)
     desktopChat.unmount()
   })
 
