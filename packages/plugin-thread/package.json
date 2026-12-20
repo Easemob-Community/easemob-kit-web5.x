@@ -1,6 +1,6 @@
 {
   "name": "@emkit/plugin-thread",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "环信 UIKit 5.x 群话题（Thread）独立外部插件包",

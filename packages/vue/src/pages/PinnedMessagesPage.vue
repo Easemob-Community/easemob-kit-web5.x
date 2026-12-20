@@ -102,7 +102,17 @@ function onJump(messageId: string): void {
 
 /** 取消置顶单条消息 */
 async function onUnpin(messageId: string): Promise<void> {
-  await props.kit.run(Ops.messageUnpin, { messageId })
+  try {
+    await props.kit.run(Ops.messageUnpin, { messageId })
+  } catch (err) {
+    // 捕获取消置顶失败异常，通过 feedback 事件通知宿主，避免未捕获异常
+    const raw = err instanceof Error ? err.message : String(err ?? '')
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'error',
+      messageKey: 'message.unpinFailed',
+      message: raw ? `取消置顶失败：${raw}` : '取消置顶失败，请稍后重试',
+    })
+  }
 }
 
 function formatTime(ts: number): string {

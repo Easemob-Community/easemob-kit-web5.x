@@ -90,6 +90,19 @@ async function onSave(): Promise<void> {
       text: next,
     })
     onCancel()
+  } catch (err) {
+    // 捕获服务端未开通编辑服务、超限或网络异常，转为宿主反馈事件，避免未捕获 Promise 异常
+    const raw = err instanceof Error ? err.message : String(err ?? '')
+    const friendly = /edit is not available|SERVER_SERVING_DISABLED/i.test(raw)
+      ? '消息编辑失败：当前应用未开通消息编辑服务'
+      : raw
+        ? `消息编辑失败：${raw}`
+        : '消息编辑失败，请稍后重试'
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'error',
+      messageKey: 'message.editFailed',
+      message: friendly,
+    })
   } finally {
     saving.value = false
   }

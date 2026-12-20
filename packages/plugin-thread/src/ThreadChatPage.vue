@@ -212,25 +212,43 @@ async function onSendReply(): Promise<void> {
 /** 退出当前话题并通知宿主 */
 async function onLeaveThread(): Promise<void> {
   if (!props.threadId) return
-  await props.kit.run(Ops.threadLeave, { threadId: props.threadId })
-  props.kit.events.emit(EventNames.feedback, {
-    kind: 'info',
-    messageKey: 'thread.left',
-    message: '已退出话题',
-  })
-  emit('back')
+  try {
+    await props.kit.run(Ops.threadLeave, { threadId: props.threadId })
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'info',
+      messageKey: 'thread.left',
+      message: '已退出话题',
+    })
+    emit('back')
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err ?? '')
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'error',
+      messageKey: 'thread.leaveFailed',
+      message: raw ? `退出话题失败：${raw}` : '退出话题失败，请稍后重试',
+    })
+  }
 }
 
 /** 解散当前话题并通知宿主 */
 async function onDestroyThread(): Promise<void> {
   if (!props.threadId) return
-  await props.kit.run(Ops.threadDestroy, { threadId: props.threadId })
-  props.kit.events.emit(EventNames.feedback, {
-    kind: 'info',
-    messageKey: 'thread.destroyed',
-    message: '话题已解散',
-  })
-  emit('back')
+  try {
+    await props.kit.run(Ops.threadDestroy, { threadId: props.threadId })
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'info',
+      messageKey: 'thread.destroyed',
+      message: '话题已解散',
+    })
+    emit('back')
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err ?? '')
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'error',
+      messageKey: 'thread.destroyFailed',
+      message: raw ? `解散话题失败：${raw}` : '解散话题失败，请稍后重试',
+    })
+  }
 }
 </script>
 

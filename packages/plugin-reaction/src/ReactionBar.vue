@@ -182,16 +182,25 @@ function isSelfReacted(emoji: string): boolean {
 
 /** 切换添加或取消某个表情回应 */
 async function toggleReaction(emoji: string): Promise<void> {
-  // 依据当前己方状态决定调用添加或移除操作
-  if (isSelfReacted(emoji)) {
-    await props.kit.run(Ops.messageReactionRemove, {
-      messageId: props.message.messageId,
-      reaction: emoji,
-    })
-  } else {
-    await props.kit.run(Ops.messageReactionAdd, {
-      messageId: props.message.messageId,
-      reaction: emoji,
+  // 依据当前己方状态决定调用添加或移除操作，失败时通过 feedback 事件通知宿主
+  try {
+    if (isSelfReacted(emoji)) {
+      await props.kit.run(Ops.messageReactionRemove, {
+        messageId: props.message.messageId,
+        reaction: emoji,
+      })
+    } else {
+      await props.kit.run(Ops.messageReactionAdd, {
+        messageId: props.message.messageId,
+        reaction: emoji,
+      })
+    }
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err ?? '')
+    props.kit.events.emit(EventNames.feedback, {
+      kind: 'error',
+      messageKey: 'reaction.toggleFailed',
+      message: raw ? `表情回应操作失败：${raw}` : '表情回应操作失败，请稍后重试',
     })
   }
 }

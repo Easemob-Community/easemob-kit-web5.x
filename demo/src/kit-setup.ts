@@ -236,8 +236,11 @@ export function initDemoKit(options: { offlinePreview?: boolean; appKey?: string
     toast(`下期见（功能暂未开放：${feat ?? 'unknown'}）`)
   })
   defaultKit.events.on(EventNames.featureCustom, (payload) => {
+    // 仅对显式携带 feature 的宿主自定义扩展弹提示，避免插件内部 actionId 通信误弹 Toast
     const feat = (payload as { feature?: string } | undefined)?.feature
-    toast(`宿主自定义扩展已触发：${feat ?? 'custom'}`)
+    if (feat) {
+      toast(`宿主自定义扩展已触发：${feat}`)
+    }
   })
   defaultKit.events.on(EventNames.feedback, (payload) => {
     const msg = (payload as { message?: string } | undefined)?.message

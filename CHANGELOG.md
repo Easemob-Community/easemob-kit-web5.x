@@ -2,6 +2,17 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` / `@emkit/plugin-*` 等）各版本的变更内容。
 
+## [0.2.1] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：0.2.1
+- **修改内容**：
+  - **修复二期插件异步操作未捕获异常（`@emkit/vue` / `@emkit/plugin-reaction` / `@emkit/plugin-thread`）**：
+    - `EditComposerBar.vue`：在提交 `Ops.messageEdit` 时增加 `try / catch`，当环信服务端未开通消息编辑服务（返回 `Sorry, edit is not available` / `SERVER_SERVING_DISABLED`）或网络异常时，优雅发出 `EventNames.feedback` 提示，彻底消除浏览器未捕获 Promise 异常（`pageerror`）。
+    - `PinnedMessagesPage.vue`、`ReactionBar.vue`、`ThreadChatPage.vue`：分别为取消置顶、表情回应切换、退出/解散话题的 `kit.run(...)` 调用补充 `try / catch` 并通过 `EventNames.feedback` 向宿主上报可读错误。
+  - **修复 Demo 误弹自定义扩展 Toast（`demo`）**：更新 `demo/src/kit-setup.ts` 的 `EventNames.featureCustom` 监听，仅在携带 `feature` 字段时提示，避免二期插件内部 `actionId` 事件（引用/编辑/表情回应/收起译文）误触发「宿主自定义扩展已触发：custom」。
+
 ## [0.2.0] - 2026-12-20
 
 - **修改人**：dujiepeng
