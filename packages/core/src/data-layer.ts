@@ -117,10 +117,20 @@ export interface SdkMessageLike {
 
 /** SDK 联系人结构最小子集 */
 export interface SdkContactLike {
+  /** 好友用户 ID */
   userId: string
+  /** 好友备注（可能为空字符串） */
   remark?: string
+  /** 顶层昵称字段（兼容自定义/测试适配器） */
   nickname?: string
+  /** 顶层头像字段（兼容自定义/测试适配器） */
   avatarUrl?: string
+  /** easemob-websdk 5.x 嵌套的用户资料视图 */
+  userInfo?: {
+    userId?: string
+    nickname?: string
+    avatarUrl?: string
+  }
 }
 
 /** SDK 群组结构最小子集 */
@@ -784,7 +794,28 @@ export function setupDataLayer(
   }
 
   /** 重连或数据同步完成后的对账：刷新会话列表 + 补拉当前打开聊天页的最新消息 */
-  async function reconcileAfterSync(): Promise<void> {
+  /** 将 SDK 联系人条目转换为 kit 统一 User 结构（优先取非空备注、顶层昵称、嵌套 userInfo.nickname） */
+  function sdkContactToKit(entry: SdkContactLike | string): User {
+    if (typeof entry === 'string') {
+      return { userId: entry }
+    }
+    const nickname =
+      entry.remark?.trim() ||
+      entry.nickname?.trim() ||
+      entry.userInfo?.nickname?.trim() ||
+      undefined
+    const avatarUrl =
+      entry.avatarUrl?.trim() ||
+      entry.userInfo?.avatarUrl?.trim() ||
+      undefined
+    return {
+      userId: entry.userId,
+      nickname,
+      avatarUrl,
+    }
+  }
+
+  async function reconcileAfterSync(syncDataType?: string): Promise<void> {
     if (!client) return
     try {
       const list = client.chatManager?.getConversationList?.()
@@ -816,6 +847,39 @@ export function setupDataLayer(
         }
       } catch {
         // 忽略补拉异常
+      }
+    }
+
+    // 同步完成后刷新联系人快照并写回数据层，确保通讯录页自动实时更新
+    if (client.contactManager?.getContacts) {
+      try {
+        const rawContacts = await client.contactManager.getContacts()
+        if (rawContacts.length > 0 || syncDataType === 'contact') {
+          contacts.clear()
+          for (const entry of rawContacts) {
+            const u = sdkContactToKit(entry)
+            contacts.set(u.userId, u)
+            upsertUser(u)
+          }
+          notifyContacts()
+        }
+      } catch {
+        // 忽略同步对账期间的联系人读取异常
+      }
+    }
+
+    // 同步完成后刷新已加入群组列表并写回数据层
+    if (client.groupManager?.getJoinedGroupList) {
+      try {
+        const rawGroups = await client.groupManager.getJoinedGroupList()
+        if (rawGroups.length > 0) {
+          for (const g of rawGroups) {
+            upsertGroup(sdkGroupToKit(g))
+          }
+          notifyGroups()
+        }
+      } catch {
+        // 忽略同步对账期间的群组读取异常
       }
     }
   }
@@ -858,8 +922,8 @@ export function setupDataLayer(
     onOfflineMessageSyncFinish() {
       void reconcileAfterSync()
     },
-    onSyncDataFinished() {
-      void reconcileAfterSync()
+    onSyncDataFinished(payload) {
+      void reconcileAfterSync(payload?.dataType)
     },
     onConversationListUpdate(payload) {
       if (payload?.items) {
@@ -1358,11 +1422,7 @@ export function setupDataLayer(
       return { items: Array.from(contacts.values()) }
     }
     const raw = await client.contactManager.getContacts()
-    const items: User[] = raw.map((entry) =>
-      typeof entry === 'string'
-        ? { userId: entry }
-        : { userId: entry.userId, nickname: entry.nickname ?? entry.remark, avatarUrl: entry.avatarUrl }
-    )
+    const items: User[] = raw.map(sdkContactToKit)
     return { items }
   })
 

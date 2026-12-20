@@ -2,6 +2,16 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.14] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：0.1.14
+- **修改内容**：
+  - **修复联系人资料嵌套字段解析（`@emkit/core`）**：更新 `packages/core/src/data-layer.ts` 的 `SdkContactLike` 与 `Ops.contactLoadList`，新增 `sdkContactToKit` 转换函数，按非空优先级读取 `entry.remark || entry.nickname || entry.userInfo?.nickname` 与 `entry.avatarUrl || entry.userInfo?.avatarUrl`，适配 `easemob-websdk` 5.x 将好友昵称/头像放在 `userInfo` 嵌套对象中的结构，避免好友显示退化为 `userId`。
+  - **修复同步完成后通讯录与群组自动刷新（`@emkit/core`）**：更新 `reconcileAfterSync()` 与 `onSyncDataFinished(payload)`，在 SDK 同步完成后自动拉取 `contactManager.getContacts()` 与 `groupManager.getJoinedGroupList()` 写回数据层并触发订阅通知，确保通讯录与群组列表实时刷新。
+  - **同步版本号**：同步 `KIT_VERSION` 与各包版本至 `0.1.14`。
+
 ## [0.1.13] - 2026-12-20
 
 - **修改人**：dujiepeng
