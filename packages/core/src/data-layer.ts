@@ -198,6 +198,7 @@ export interface SdkClientLike {
         onSending?: (m: SdkMessageLike) => void
         onSuccess?: (m: SdkMessageLike) => void
         onFailed?: (m: SdkMessageLike, err: unknown) => void
+        onFileUploadProgress?: (progress: { loaded?: number; total?: number; percent?: number }) => void
       }
     ): Promise<SdkMessageLike>
     getHistoryMessages?(params: {
@@ -267,6 +268,36 @@ export interface DataLayerHandle {
 // ── 工具函数：类型映射、排序与错误识别 ────────────────────────────────────────
 
 const SDK_HANDLER_ID = 'emkit_core_data_layer'
+
+/** 判断消息类型是否为需要上传附件的富媒体消息（图片、视频、文件、语音） */
+function isAttachmentMessageType(type: MessageType): boolean {
+  // 仅图片、视频、文件、语音消息在发送时触发文件上传进度
+  return (
+    type === MessageType.Image ||
+    type === MessageType.Video ||
+    type === MessageType.File ||
+    type === MessageType.Voice
+  )
+}
+
+/**
+ * 将 easemob-websdk 的 onFileUploadProgress 回调对象换算为 0~100 整数百分比：
+ * - 优先依据 loaded / total 计算 Math.round((loaded / total) * 100)
+ * - 若未提供 total，则回退读取 SDK 提供的 percent 字段
+ */
+function calcUploadPercent(progress?: { loaded?: number; total?: number; percent?: number }): number | undefined {
+  // 回调为空时跳过更新
+  if (!progress) return undefined
+  // 优先基于已上传字节与总字节数计算百分比
+  if (typeof progress.total === 'number' && progress.total > 0 && typeof progress.loaded === 'number') {
+    return Math.min(100, Math.max(0, Math.round((progress.loaded / progress.total) * 100)))
+  }
+  // 兜底读取 SDK 直接给出的 percent 字段
+  if (typeof progress.percent === 'number' && !Number.isNaN(progress.percent)) {
+    return Math.min(100, Math.max(0, Math.round(progress.percent)))
+  }
+  return undefined
+}
 
 /** 会话主键：`${type}:${conversationId}` */
 function convKey(type: ConversationType, conversationId: string): string {
@@ -508,6 +539,8 @@ export function setupDataLayer(
   const localIdAlias = new Map<string, string>()
   /** 全局消息索引：messageId → { convKey, message } */
   const messageIndex = new Map<string, { key: string; message: Message }>()
+  /** 附件消息发送上传进度表：messageId/localId -> 0~100 整数百分比 */
+  const uploadProgressMap = new Map<string, number>()
   const users = new Map<string, User>()
   const contacts = new Map<string, User>()
   const contactRequests = new Map<string, ContactRequest>()
@@ -517,6 +550,8 @@ export function setupDataLayer(
   // ── 订阅者集合 ──
   const convListeners = new Set<ConversationListener>()
   const messageListeners = new Map<string, Set<MessageWindowListener>>()
+  /** 附件上传进度订阅者表：按消息 id 精准通知渲染器刷新进度 */
+  const uploadProgressListeners = new Map<string, Set<(progress: number | undefined) => void>>()
   const userListeners = new Map<string, Set<(user: User | undefined) => void>>()
   const groupListeners = new Map<string, Set<(group: Group | undefined) => void>>()
   const groupMemberListeners = new Map<string, Set<(members: readonly GroupMember[]) => void>>()
@@ -554,6 +589,37 @@ export function setupDataLayer(
     const win = messageWindows.get(key)
     const snap = win ? sortMessages(Array.from(win.values())) : []
     for (const fn of listeners) fn(snap)
+  }
+
+  /** 读取指定消息的上传进度快照（支持按 localId 或服务端 id 查询） */
+  function getUploadProgressSnapshot(messageId: string): number | undefined {
+    // 优先直接按传入 id 命中，未命中时再尝试通过别名映射查找
+    if (uploadProgressMap.has(messageId)) return uploadProgressMap.get(messageId)
+    const mapped = localIdAlias.get(messageId)
+    return mapped ? uploadProgressMap.get(mapped) : undefined
+  }
+
+  /** 通知监听指定消息上传进度的渲染器组件 */
+  function notifyUploadProgress(messageId: string): void {
+    const listeners = uploadProgressListeners.get(messageId)
+    if (!listeners || listeners.size === 0) return
+    const pct = getUploadProgressSnapshot(messageId)
+    for (const fn of listeners) fn(pct)
+  }
+
+  /** 更新消息上传进度并仅在百分比变化时触发通知 */
+  function setUploadProgress(messageId: string, progress: number): void {
+    const clamped = Math.min(100, Math.max(0, Math.round(progress)))
+    if (uploadProgressMap.get(messageId) === clamped) return
+    uploadProgressMap.set(messageId, clamped)
+    notifyUploadProgress(messageId)
+  }
+
+  /** 清除消息上传进度并通知订阅者复位为 undefined */
+  function clearUploadProgress(messageId: string): void {
+    if (!uploadProgressMap.has(messageId)) return
+    uploadProgressMap.delete(messageId)
+    notifyUploadProgress(messageId)
   }
 
   function notifyUser(userId: string): void {
@@ -671,6 +737,7 @@ export function setupDataLayer(
   /** 清空所有内存数据并通知各订阅者（登出 / 切换用户 / reset 时调用） */
   function clearAll(): void {
     const touchedMessageKeys = Array.from(messageListeners.keys())
+    const touchedProgressIds = Array.from(uploadProgressListeners.keys())
     const touchedUsers = Array.from(userListeners.keys())
     const touchedGroups = Array.from(groupListeners.keys())
     const touchedMemberGroups = Array.from(groupMemberListeners.keys())
@@ -679,6 +746,7 @@ export function setupDataLayer(
     messageWindows.clear()
     localIdAlias.clear()
     messageIndex.clear()
+    uploadProgressMap.clear()
     users.clear()
     contacts.clear()
     contactRequests.clear()
@@ -689,6 +757,7 @@ export function setupDataLayer(
 
     notifyConversations()
     for (const key of touchedMessageKeys) notifyMessages(key)
+    for (const id of touchedProgressIds) notifyUploadProgress(id)
     for (const uid of touchedUsers) notifyUser(uid)
     for (const gid of touchedGroups) notifyGroup(gid)
     for (const gid of touchedMemberGroups) notifyGroupMembers(gid)
@@ -1133,9 +1202,26 @@ export function setupDataLayer(
       return { message: sentLocal }
     }
 
+    // 附件类消息（图片、视频、文件、语音）在开始发送时初始化 0% 上传进度
+    const trackUpload = isAttachmentMessageType(sendingMsg.type)
+    if (trackUpload) {
+      setUploadProgress(localId, 0)
+    }
+
     try {
       const sdkMsg = buildSdkMessage(sendingMsg)
-      const ack = await client.chatManager.sendMessage(sdkMsg)
+      // 接入 easemob-websdk 的 onFileUploadProgress 实时回传上传百分比
+      const sendOptions = trackUpload
+        ? {
+            onFileUploadProgress: (p: { loaded?: number; total?: number; percent?: number }) => {
+              const pct = calcUploadPercent(p)
+              if (pct !== undefined) {
+                setUploadProgress(localId, pct)
+              }
+            },
+          }
+        : undefined
+      const ack = await client.chatManager.sendMessage(sdkMsg, sendOptions)
       // 严禁改写 SDK 消息 id，一律从发送确认回调结果中读取服务端 id
       const serverId = ack?.msgServerId || localId
       const ackBody = (ack?.body ?? {}) as Record<string, unknown>
@@ -1164,10 +1250,18 @@ export function setupDataLayer(
         timestamp: typeof ack?.timestamp === 'number' ? ack.timestamp : sendingMsg.timestamp,
         status: MessageStatus.Sent,
       }
+      // 上传完成并确认后清理本地上传进度条目，再写回最终已发送消息
+      if (trackUpload) {
+        clearUploadProgress(localId)
+      }
       // 替换主键并删除本地 id 条目
       upsertMessage(confirmed, localId)
       return { message: confirmed }
     } catch (err) {
+      // 发送失败时同步清理上传进度状态，避免残留上传蒙层
+      if (trackUpload) {
+        clearUploadProgress(localId)
+      }
       const failedMsg: Message = { ...sendingMsg, status: MessageStatus.Failed }
       upsertMessage(failedMsg)
       if (isModerationRejectedError(err)) {
@@ -1747,6 +1841,22 @@ export function setupDataLayer(
   }
   kit.getMessagesSnapshot = getMessagesSnapshot
   kit.getMessageSnapshot = getMessageSnapshot
+  // 挂载附件上传进度订阅与快照读取能力
+  kit.subscribeMessageUploadProgress = (messageId, listener) => {
+    let set = uploadProgressListeners.get(messageId)
+    if (!set) {
+      set = new Set()
+      uploadProgressListeners.set(messageId, set)
+    }
+    set.add(listener)
+    // 订阅时立即同步推送当前进度快照
+    listener(getUploadProgressSnapshot(messageId))
+    return () => {
+      set?.delete(listener)
+      if (set && set.size === 0) uploadProgressListeners.delete(messageId)
+    }
+  }
+  kit.getMessageUploadProgress = getUploadProgressSnapshot
 
   kit.openConversation = (type: ConversationType, conversationId: string) => {
     activeConversation = { type, conversationId }

@@ -518,4 +518,207 @@ describe('@emkit/vue 一期组件与交互', () => {
     expect(voiceBtn.classes()).not.toContain('is-playing')
     voiceWrapper.unmount()
   })
+
+  it('底部输入栏统一语音/emoji/加号图标尺寸，且移动与桌面模式均采用多行底对齐 textarea', async () => {
+    // 移动端模式验证
+    const mobileChat = mount(ChatPage, {
+      props: { kit, conversationId: 'peer_input', type: ConversationType.Single, desktop: false },
+    })
+    const mobileRow = mobileChat.find('[data-emk-composer-row]')
+    expect(mobileRow.exists()).toBe(true)
+    expect(mobileRow.find('textarea[data-emk-composer-input]').exists()).toBe(true)
+    // 语音、emoji、加号三个按钮统一使用相同图标按钮类与 24x24 SVG
+    const mobileIcons = mobileRow.findAll('.emk-composer-icon-btn')
+    expect(mobileIcons.length).toBe(3)
+    expect(mobileRow.find('[data-emk-voice-toggle] .emk-composer-icon-svg').exists()).toBe(true)
+    expect(mobileRow.find('[data-emk-emoji-toggle] .emk-composer-icon-svg').exists()).toBe(true)
+    expect(mobileRow.find('[data-emk-plus-toggle] .emk-composer-icon-svg').exists()).toBe(true)
+
+    // 点击 emoji 图标打开快捷表情并插入草稿
+    await mobileRow.find('[data-emk-emoji-toggle]').trigger('click')
+    expect(mobileChat.find('[data-emk-emoji-panel]').exists()).toBe(true)
+    await mobileChat.find('.emk-emoji-item').trigger('click')
+    expect((mobileRow.find('textarea[data-emk-composer-input]').element as HTMLTextAreaElement).value.length).toBeGreaterThan(0)
+    mobileChat.unmount()
+
+    // 桌面端模式验证
+    const desktopChat = mount(ChatPage, {
+      props: { kit, conversationId: 'peer_input', type: ConversationType.Single, desktop: true },
+    })
+    const desktopRow = desktopChat.find('[data-emk-composer-row]')
+    expect(desktopRow.exists()).toBe(true)
+    expect(desktopRow.find('textarea[data-emk-composer-input]').exists()).toBe(true)
+    expect(desktopRow.findAll('.emk-composer-icon-btn').length).toBe(3)
+    desktopChat.unmount()
+  })
+
+  it('文件卡片区分收发方文案，且四类附件消息实时渲染发送上传进度', async () => {
+    // 构造可手动推送 onFileUploadProgress 的 Mock SDK 客户端
+    const progressCallbacks = new Map<string, (p: { loaded: number; total: number }) => void>()
+    const resolvers = new Map<string, (ack: { msgServerId: string; timestamp: number }) => void>()
+    let seq = 0
+
+    const mockKit = createKit()
+    mockKit.setup(
+      {
+        async login() {},
+        async logout() {},
+        getCurrentUserId: () => 'me',
+        chatManager: {
+          createImageMessage: (p) => ({ ...p, type: 'img' }),
+          createVideoMessage: (p) => ({ ...p, type: 'video' }),
+          createFileMessage: (p) => ({ ...p, type: 'file' }),
+          createVoiceMessage: (p) => ({ ...p, type: 'audio' }),
+          sendMessage: (msg, options) => {
+            const key = `${msg.type}_${++seq}`
+            if (options?.onFileUploadProgress) {
+              progressCallbacks.set(key, options.onFileUploadProgress as (p: { loaded: number; total: number }) => void)
+            }
+            return new Promise((resolve) => {
+              resolvers.set(key, resolve)
+            })
+          },
+        },
+      },
+      { tokenProvider: async () => 'tk' }
+    )
+    registerVuePages(mockKit)
+
+    // 1. 接收方文件卡片：初始显示“点击下载”，点击下载后切换为“已下载”
+    const recvFileWrapper = mount(MessageBubble, {
+      props: {
+        kit: mockKit,
+        message: {
+          messageId: 'm_recv_file',
+          localId: 'm_recv_file',
+          conversationId: 'peer_1',
+          conversationType: ConversationType.Single,
+          from: 'peer_1',
+          to: 'me',
+          type: MessageType.File,
+          attachment: {
+            remoteUrl: 'blob:recv-report',
+            fileName: '产品方案.pdf',
+            sizeBytes: 1024 * 1024,
+          },
+          timestamp: Date.now(),
+          localTimestamp: Date.now(),
+          status: MessageStatus.Received,
+          direction: MessageDirection.Receive,
+          ext: {},
+        },
+      },
+    })
+    expect(recvFileWrapper.find('[data-emk-file-status]').text()).toBe('点击下载')
+    await recvFileWrapper.find('[data-emk-file-trigger]').trigger('click')
+    await flushPromises()
+    expect(recvFileWrapper.find('[data-emk-file-status]').text()).toBe('已下载')
+    recvFileWrapper.unmount()
+
+    // 2. 发送方图片/视频/文件/语音四类附件消息实时渲染上传进度
+    const chatWrapper = mount(ChatPage, {
+      props: { kit: mockKit, conversationId: 'peer_up', type: ConversationType.Single },
+    })
+
+    const now = Date.now()
+    const sendImg = mockKit.run(Ops.messageSend, {
+      message: {
+        messageId: '',
+        localId: 'up_img_1',
+        conversationId: 'peer_up',
+        conversationType: ConversationType.Single,
+        from: 'me',
+        to: 'peer_up',
+        type: MessageType.Image,
+        attachment: { localPath: 'blob:img1', fileName: 'pic.png', sizeBytes: 1000 },
+        timestamp: now,
+        localTimestamp: now,
+        status: MessageStatus.Sending,
+        direction: MessageDirection.Send,
+        ext: {},
+      },
+    })
+    const sendVid = mockKit.run(Ops.messageSend, {
+      message: {
+        messageId: '',
+        localId: 'up_vid_1',
+        conversationId: 'peer_up',
+        conversationType: ConversationType.Single,
+        from: 'me',
+        to: 'peer_up',
+        type: MessageType.Video,
+        attachment: { localPath: 'blob:vid1', fileName: 'clip.mp4', durationMs: 8000, sizeBytes: 2000 },
+        timestamp: now + 1,
+        localTimestamp: now + 1,
+        status: MessageStatus.Sending,
+        direction: MessageDirection.Send,
+        ext: {},
+      },
+    })
+    const sendFile = mockKit.run(Ops.messageSend, {
+      message: {
+        messageId: '',
+        localId: 'up_file_1',
+        conversationId: 'peer_up',
+        conversationType: ConversationType.Single,
+        from: 'me',
+        to: 'peer_up',
+        type: MessageType.File,
+        attachment: { localPath: 'blob:file1', fileName: '合同.docx', sizeBytes: 4096 },
+        timestamp: now + 2,
+        localTimestamp: now + 2,
+        status: MessageStatus.Sending,
+        direction: MessageDirection.Send,
+        ext: {},
+      },
+    })
+    const sendVoice = mockKit.run(Ops.messageSend, {
+      message: {
+        messageId: '',
+        localId: 'up_voice_1',
+        conversationId: 'peer_up',
+        conversationType: ConversationType.Single,
+        from: 'me',
+        to: 'peer_up',
+        type: MessageType.Voice,
+        attachment: { localPath: 'blob:voice1', durationMs: 5000, sizeBytes: 800 },
+        timestamp: now + 3,
+        localTimestamp: now + 3,
+        status: MessageStatus.Sending,
+        direction: MessageDirection.Send,
+        ext: {},
+      },
+    })
+
+    await flushPromises()
+
+    // 分别推进 4 种附件消息的上传进度
+    progressCallbacks.get('img_1')?.({ loaded: 42, total: 100 })
+    progressCallbacks.get('video_2')?.({ loaded: 67, total: 100 })
+    progressCallbacks.get('file_3')?.({ loaded: 55, total: 100 })
+    progressCallbacks.get('audio_4')?.({ loaded: 80, total: 100 })
+    await flushPromises()
+
+    // 校验 4 种附件消息上传中 UI 文案与进度元素
+    expect(chatWrapper.find('[data-emk-image-upload-progress]').text()).toContain('上传 42%')
+    expect(chatWrapper.find('[data-emk-video-upload-progress] [data-emk-video-progress]').text()).toBe('67%')
+    expect(chatWrapper.find('[data-emk-file-status]').text()).toBe('上传中 55%')
+    expect(chatWrapper.find('[data-emk-file-progress]').exists()).toBe(true)
+    expect(chatWrapper.find('[data-emk-voice-upload-progress]').text()).toContain('上传中 80%')
+
+    // 全部发送完成后：文件卡片切换为“已上传”，图片/语音上传中提示消失
+    resolvers.get('img_1')?.({ msgServerId: 'srv_img_1', timestamp: now })
+    resolvers.get('video_2')?.({ msgServerId: 'srv_vid_1', timestamp: now + 1 })
+    resolvers.get('file_3')?.({ msgServerId: 'srv_file_1', timestamp: now + 2 })
+    resolvers.get('audio_4')?.({ msgServerId: 'srv_voice_1', timestamp: now + 3 })
+    await Promise.all([sendImg, sendVid, sendFile, sendVoice])
+    await flushPromises()
+
+    expect(chatWrapper.find('[data-emk-image-upload-progress]').exists()).toBe(false)
+    expect(chatWrapper.find('[data-emk-file-status]').text()).toBe('已上传')
+    expect(chatWrapper.find('[data-emk-file-progress]').exists()).toBe(false)
+    expect(chatWrapper.find('[data-emk-voice-upload-progress]').exists()).toBe(false)
+
+    chatWrapper.unmount()
+  })
 })

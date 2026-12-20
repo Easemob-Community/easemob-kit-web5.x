@@ -318,6 +318,10 @@ export interface KitData {
   getMessagesSnapshot(type: ConversationType, conversationId: string): readonly import('./generated/catalog').Message[]
   /** 按消息 id（服务端 id 或本地 id 别名）查找已缓存的消息。 */
   getMessageSnapshot(messageId: string): import('./generated/catalog').Message | undefined
+  /** 订阅指定消息（按 messageId 或 localId）的附件发送上传进度（0~100，非上传态为 undefined）。 */
+  subscribeMessageUploadProgress(messageId: string, listener: (progress: number | undefined) => void): () => void
+  /** 读取指定消息当前的附件发送上传进度（0~100，非上传态返回 undefined）。 */
+  getMessageUploadProgress(messageId: string): number | undefined
   /** 打开/关闭当前聊天页对应的会话：设置 SDK 当前会话并标记已读。 */
   openConversation(type: ConversationType, conversationId: string): void
   closeConversation(type: ConversationType, conversationId: string): void

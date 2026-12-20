@@ -415,4 +415,72 @@ describe('@emkit/core 数据层', () => {
     kit.events.emit(EventNames.feedback, { message: 'still alive' })
     expect(eventHits).toBe(1)
   })
+
+  it('附件消息发送接入 onFileUploadProgress 实时回传进度并在确认后清理', async () => {
+    // 构造支持手动触发 onFileUploadProgress 的 Mock SDK
+    let triggerProgress: ((p: { loaded?: number; total?: number; percent?: number }) => void) | undefined
+    let resolveSend: ((m: { msgServerId: string; timestamp: number }) => void) | undefined
+
+    const progressClient: SdkClientLike = {
+      async login() {},
+      async logout() {},
+      getCurrentUserId: () => 'me',
+      chatManager: {
+        createFileMessage: (params) => ({ ...params, type: 'file' }),
+        sendMessage: (_msg, options) => {
+          triggerProgress = options?.onFileUploadProgress
+          return new Promise((resolve) => {
+            resolveSend = resolve
+          })
+        },
+      },
+    }
+
+    const progressKit = createKit()
+    progressKit.setup(progressClient, { tokenProvider: async () => 'tk' })
+
+    // 订阅指定 localId 的实时上传进度
+    const localId = 'local_file_progress_1'
+    const history: Array<number | undefined> = []
+    const unsub = progressKit.subscribeMessageUploadProgress(localId, (pct) => {
+      history.push(pct)
+    })
+
+    const sendPromise = progressKit.run(Ops.messageSend, {
+      message: {
+        messageId: '',
+        localId,
+        conversationId: 'peer_u',
+        conversationType: ConversationType.Single,
+        from: 'me',
+        to: 'peer_u',
+        type: MessageType.File,
+        attachment: {
+          localPath: 'blob:demo',
+          fileName: 'spec.pdf',
+          sizeBytes: 1000,
+        },
+        timestamp: Date.now(),
+        localTimestamp: Date.now(),
+        status: MessageStatus.Sending,
+        direction: MessageDirection.Send,
+        ext: {},
+      },
+    })
+
+    // 触发 SDK onFileUploadProgress（按 Math.round((loaded / total) * 100) 计算）
+    await Promise.resolve()
+    triggerProgress?.({ loaded: 333, total: 1000 })
+    expect(progressKit.getMessageUploadProgress(localId)).toBe(33)
+    triggerProgress?.({ loaded: 860, total: 1000 })
+    expect(progressKit.getMessageUploadProgress(localId)).toBe(86)
+
+    // 模拟服务端确认后，进度表自动清空
+    resolveSend?.({ msgServerId: 'srv_file_1', timestamp: Date.now() })
+    await sendPromise
+    expect(progressKit.getMessageUploadProgress(localId)).toBeUndefined()
+    expect(history).toEqual([undefined, 0, 33, 86, undefined])
+
+    unsub()
+  })
 })

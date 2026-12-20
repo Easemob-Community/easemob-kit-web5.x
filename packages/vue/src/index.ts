@@ -123,6 +123,7 @@ export {
 export {
   useConversations,
   useMessages,
+  useMessageUploadProgress,
   useUser,
   useGroup,
   useGroupMembers,

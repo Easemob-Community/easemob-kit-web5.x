@@ -52,7 +52,8 @@ import type { Message } from './generated/catalog'
 import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
-export const KIT_VERSION = '0.1.10'
+// 当前核心包版本（用于插件 requires.kit 版本范围检查）
+export const KIT_VERSION = '0.1.12'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 
@@ -1190,6 +1191,12 @@ export function createKit(): Kit {
       },
       getMessagesSnapshot: () => empty(),
       getMessageSnapshot: () => undefined,
+      // 未接入数据层时上传进度固定回调 undefined
+      subscribeMessageUploadProgress(_messageId, listener) {
+        listener(undefined)
+        return () => {}
+      },
+      getMessageUploadProgress: () => undefined,
       openConversation() {},
       closeConversation() {},
       subscribeUser(_userId, listener) {

@@ -2,6 +2,18 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.12] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：0.1.12
+- **修改内容**：
+  - 参照 iOS `v0.2.3` 标准完成 Web 端输入栏与富媒体附件体验精细打磨：
+    - **统一底部输入栏图标尺寸与多行底对齐（`ChatPage.vue`）**：移动端与桌面端输入栏共用统一 `34×34px` 按钮与 `22×22px`（`24×24` 统一圆环画布）SVG 图标，确保语音、Emoji、加号视觉尺寸完全一致；多行 `<textarea>` 随内容自动撑高，并通过 `align-items: flex-end` 保持左右图标按钮与发送按钮底部齐平，附带轻量常用 Emoji 快捷选择栏。
+    - **文件卡片区分收发方状态文案（`MediaBubble.vue`）**：发送方展示「上传中 xx% / 上传失败 / 已上传」，接收方展示「点击下载 / 下载中 xx% / 已下载」，并支持流式下载进度条与跨域优雅降级。
+    - **全附件消息补齐发送上传实时进度（`@emkit/core` + `@emkit/vue`）**：在 `packages/core/src/data-layer.ts` 的 SDK 发送适配器中接入 `easemob-websdk` 的 `onFileUploadProgress`（按 `Math.round((loaded / total) * 100)` 换算），通过 `subscribeMessageUploadProgress` / `getMessageUploadProgress` 与 `useMessageUploadProgress` 暴露给 `MediaBubble.vue`，完整覆盖图片蒙层（`上传 xx%`）、视频环形进度（`xx%`）、文件进度条（`上传中 xx%`）与语音条（`上传中 xx%`）四类附件实时上传反馈。
+  - 补充核心层上传进度与 Vue 组件集成测试（全库 27 个测试用例全部通过），同步 `KIT_VERSION` 与各包版本至 `0.1.12`。
+
 ## [0.1.11] - 2026-12-20
 
 - **修改人**：dujiepeng

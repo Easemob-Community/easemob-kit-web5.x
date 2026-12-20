@@ -63,6 +63,38 @@ export function useMessages(
   return list
 }
 
+/** 订阅单条附件消息（图片、视频、文件、语音）的发送上传实时进度（0~100，非上传态为 undefined） */
+export function useMessageUploadProgress(
+  messageId: MaybeRefOrGetter<string>,
+  kit: MaybeRefOrGetter<Kit> = defaultKit
+): Ref<number | undefined> {
+  // 保存当前消息最新的上传百分比
+  const progress = ref<number | undefined>(undefined)
+  let unsubscribe: (() => void) | null = null
+
+  // 当消息 ID 或 kit 实例变化时重新订阅上传进度
+  const resubscribe = () => {
+    unsubscribe?.()
+    unsubscribe = null
+    const id = toValue(messageId)
+    const activeKit = toValue(kit)
+    if (!id || !activeKit?.subscribeMessageUploadProgress) {
+      progress.value = undefined
+      return
+    }
+    unsubscribe = activeKit.subscribeMessageUploadProgress(id, (pct) => {
+      progress.value = pct
+    })
+  }
+
+  watch([() => toValue(messageId), () => toValue(kit)], resubscribe, { immediate: true })
+  onUnmounted(() => {
+    unsubscribe?.()
+  })
+
+  return progress
+}
+
 /** 订阅单个用户资料 */
 export function useUser(
   userId: MaybeRefOrGetter<string>,
