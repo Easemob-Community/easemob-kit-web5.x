@@ -94,9 +94,23 @@
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
+    <td align="center">
       <img src="./docs/images/09_rich_messages.png" width="420" alt="微信风富媒体消息与位置卡片" /><br />
       <sub><b>09. 富媒体消息全览</b>：无外框图片/视频气泡、声波语音条、扩展名着色文件卡片、静态地图位置卡片与名片</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/images/10_phase2_chat.png" width="420" alt="二期高阶消息综合态" /><br />
+      <sub><b>10. [二期] 高阶消息综合态</b>：置顶横幅、引用回复、已编辑、表情回应胶囊、译文卡片与合并转发卡片</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="./docs/images/11_phase2_multiselect.png" width="420" alt="二期多选模式与批量转发工具栏" /><br />
+      <sub><b>11. [二期] 多选与批量操作</b>：消息复选框勾选态与底部逐条转发/合并转发/批量删除工具栏</sub>
+    </td>
+    <td align="center">
+      <img src="./docs/images/12_phase2_combine_detail.png" width="420" alt="二期合并转发详情页" /><br />
+      <sub><b>12. [二期] 合并转发详情页</b>：点击聊天记录卡片展开合并转发的子消息列表</sub>
     </td>
   </tr>
 </table>
