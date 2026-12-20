@@ -8,6 +8,7 @@ import {
   ActionSheet,
   ChatPage,
   ComposerPlusActions,
+  ContactsPage,
   ConversationType,
   createKit,
   createVueNavAdapter,
@@ -720,5 +721,51 @@ describe('@emkit/vue 一期组件与交互', () => {
     expect(chatWrapper.find('[data-emk-voice-upload-progress]').exists()).toBe(false)
 
     chatWrapper.unmount()
+  })
+
+  it('ContactsPage 支持中文拼音 A-Z/# 分组、右侧字母索引条拖动高亮与中央气泡提示', async () => {
+    // 通过 override 注入中英文与数字混合好友数据，由数据层自动写回状态
+    kit.override(Ops.contactLoadList, async () => ({
+      items: [
+        { userId: 'u_z', nickname: '张伟' },
+        { userId: 'u_l', nickname: '林知夏' },
+        { userId: 'u_c', nickname: '陈小明' },
+        { userId: 'u_num', nickname: '10086客服' },
+      ],
+    }))
+
+    // 挂载通讯录页（自动触发 Ops.contactLoadList）
+    const wrapper = mount(ContactsPage, { props: { kit } })
+    await flushPromises()
+
+    // 校验字母分组头按 C -> L -> Z -> # 有序渲染
+    const headers = wrapper.findAll('[data-emk-letter]').map((el) => el.text())
+    expect(headers).toEqual(['C', 'L', 'Z', '#'])
+
+    // 校验右侧字母索引条存在且包含全部 27 个字符（A-Z + #）
+    const indexBar = wrapper.find('[data-emk-index-bar]')
+    expect(indexBar.exists()).toBe(true)
+    expect(indexBar.findAll('[data-index-letter]')).toHaveLength(27)
+
+    // 初始未拖动时不显示中央字母气泡
+    expect(wrapper.find('[data-emk-index-bubble]').exists()).toBe(false)
+
+    // 在索引项 L 上按下指针：高亮 L 并显示中央气泡 L
+    const itemL = wrapper.find('[data-index-letter="L"]')
+    await itemL.trigger('pointerdown', { pointerId: 1 })
+    expect(wrapper.find('[data-emk-index-bubble]').text()).toBe('L')
+    expect(itemL.classes()).toContain('is-active')
+
+    // 继续拖动到索引项 Z：中央气泡实时切换为 Z
+    const itemZ = wrapper.find('[data-index-letter="Z"]')
+    await itemZ.trigger('pointermove', { pointerId: 1 })
+    expect(wrapper.find('[data-emk-index-bubble]').text()).toBe('Z')
+    expect(itemZ.classes()).toContain('is-active')
+
+    // 松开指针：中央气泡自动消失
+    await indexBar.trigger('pointerup', { pointerId: 1 })
+    expect(wrapper.find('[data-emk-index-bubble]').exists()).toBe(false)
+
+    wrapper.unmount()
   })
 })

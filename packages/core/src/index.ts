@@ -82,5 +82,12 @@ export {
 
 export { EXAMPLE_LOCATION, LOCATION_COORD_TYPE } from './location'
 
+export {
+  CONTACT_INDEX_LETTERS,
+  getContactIndexLetter,
+  groupContactsByLetter,
+  type ContactLetterGroup,
+} from './contactIndex'
+
 export * from './generated/catalog'
 export type { Op, Intent } from './generated/op'

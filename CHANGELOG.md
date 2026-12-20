@@ -2,6 +2,16 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
 
+## [0.1.13] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：0.1.13
+- **修改内容**：
+  - **新增纯 TS 零依赖中文拼音首字母分组工具（`@emkit/core`）**：新增 `packages/core/src/contactIndex.ts` 并从 `@emkit/core` 导出 `CONTACT_INDEX_LETTERS`、`getContactIndexLetter`、`groupContactsByLetter` 与 `ContactLetterGroup`，基于 `String.prototype.localeCompare(..., 'zh-CN')` 与 23 个标准汉语拼音声母分界字精准提取简体中文拼音首字母（英文取大写 `A`–`Z`，数字/符号/Emoji 归 `#`）。
+  - **升级通讯录字母分组与右侧滑动字母索引栏（`@emkit/vue`）**：更新 `ContactsPage.vue`，保留顶部搜索栏、新的朋友与群聊分组；下方好友列表按 `A`–`Z` / `#` 浅灰底色分组横条有序渲染；列表右侧悬浮极细竖排 `A–Z #` 字母索引条，支持点击与指针按住上下拖动（`pointerdown / pointermove / pointerup` + `setPointerCapture`）实时平滑滚动定位，当前激活字母以翡翠绿 `#0E8A78` 圆点高亮，按住/拖动期间列表中央浮现半透明圆形大号字母提示气泡，松开自动消失。
+  - **补充单元测试与同步版本号**：新增 `contactIndex.test.ts` 与 `ContactsPage` 交互集成测试（全库 33 个测试用例全部通过），同步 `KIT_VERSION` 与各包版本至 `0.1.13`。
+
 ## [0.1.12] - 2026-12-20
 
 - **修改人**：dujiepeng
