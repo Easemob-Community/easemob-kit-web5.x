@@ -23,8 +23,12 @@ import {
   MessageType,
   Ops,
   registerVuePages,
+  type Message,
   type SdkClientLike,
 } from '@emkit/vue'
+import { createReactionPlugin } from '@emkit/plugin-reaction'
+import { createThreadPlugin } from '@emkit/plugin-thread'
+import { createTranslatePlugin } from '@emkit/plugin-translate'
 import { renewEasemobToken, searchUsersOnServer } from './api'
 import LocationBubble from './components/LocationBubble.vue'
 
@@ -115,6 +119,53 @@ export function initDemoKit(options: { offlinePreview?: boolean; appKey?: string
       const renewed = await renewEasemobToken(currentSessionToken)
       return renewed.token
     },
+    // 显式注入二期 3 个独立外部插件：表情回应、群话题与消息翻译
+    plugins: [
+      createReactionPlugin(),
+      createThreadPlugin(),
+      createTranslatePlugin({
+        defaultTargetLang: 'zh-Hans',
+        // 优先尝试调用环信 SDK 原生翻译；若测试 AppKey 未开通翻译服务，则优雅回退为示例译文
+        async translateProvider(text: string, targetLang: string, message: Message): Promise<string> {
+          const chatMgr = (
+            client as {
+              chatManager?: {
+                translateMessage?: (opts: {
+                  message: unknown
+                  targetLanguages: string[]
+                }) => Promise<{ translations?: Array<{ text: string; to: string }> }>
+              }
+            } | null
+          )?.chatManager
+          if (!offlinePreview && chatMgr?.translateMessage) {
+            try {
+              const res = await chatMgr.translateMessage({
+                message: {
+                  id: message.messageId,
+                  type: 'txt',
+                  msg: text,
+                  from: message.from,
+                  to: message.to,
+                },
+                targetLanguages: [targetLang],
+              })
+              const translated = res?.translations?.[0]?.text
+              if (translated) return translated
+            } catch (err) {
+              // 测试环境 AppKey 未开通翻译服务时，在控制台打印提示并回退至演示译文
+              console.info(
+                '[web-demo] 当前 AppKey 未开通环信原生翻译服务，已自动回退至示例译文以便体验译文卡片：',
+                err
+              )
+            }
+          } else if (offlinePreview) {
+            console.info('[web-demo] 离线预览模式下已使用示例译文演示译文卡片效果')
+          }
+          // 构造清晰的演示译文，帮助开发者直观验证译文卡片与收起交互
+          return `[示例译文 · ${targetLang}] ${text}`
+        },
+      }),
+    ],
   })
 
   // 演示 1：Web 端移除拍照（camera）、保留图片/视频/文件，并通过 actions.extend 追加自定义按钮

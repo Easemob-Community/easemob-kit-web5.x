@@ -1,6 +1,6 @@
 {
   "name": "web-demo",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@emkit/plugin-reaction": "file:../packages/plugin-reaction",
+    "@emkit/plugin-thread": "file:../packages/plugin-thread",
+    "@emkit/plugin-translate": "file:../packages/plugin-translate",
     "@emkit/vue": "file:../packages/vue",
     "easemob-websdk": "^5.2.1",
     "vue": "^3.5.13"

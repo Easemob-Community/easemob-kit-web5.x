@@ -1,6 +1,29 @@
 # 变更日志（CHANGELOG）
 
-本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` 等）各版本的变更内容。
+本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` / `@emkit/plugin-*` 等）各版本的变更内容。
+
+## [0.2.0] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：0.2.0
+- **修改内容**：
+  - **二期核心数据层与多插槽叠加架构（`@emkit/core` + `@emkit/vue`）**：
+    - 升级 `spec/catalog.json` 生成契约至 `0.2.0`，补齐消息编辑、置顶、引用、合并转发、举报、表情回应（Reaction）、群话题（Thread）与消息翻译（Translate）的全部数据模型、Op、Intent、Event 与 Flow。
+    - 升级 `SlotOutlet.vue` 支持同一 `slotId` 下多插件按注册顺序叠加渲染、互不覆盖，保证扩展能力彻底解耦。
+  - **新增二期 5 个内置消息高阶插件（`@emkit/core` + `@emkit/vue`）**：
+    - `builtin.quote`：引用回复输入预览条、气泡上方引用块与点击回跳原消息高亮；
+    - `builtin.edit`：己方文本消息编辑与气泡状态区「已编辑」标注；
+    - `builtin.pin`：聊天页顶部置顶横幅、置顶/取消置顶与置顶消息列表页（`PinnedMessagesPage`）；
+    - `builtin.forward`：多选模式、底部多选工具栏、逐条/合并转发、合并消息卡片（`CombineBubble`）与聊天记录详情页（`CombineDetailPage`）；
+    - `builtin.report`：消息举报原因选择页（`ReportMessagePage`）与提交流程。
+  - **新增 3 个独立外部插件包（`packages/plugin-*`）**：
+    - `@emkit/plugin-reaction`（`plugin.reaction`）：提供 `createReactionPlugin({ quickEmojis? })`，扩展消息菜单「表情回应」弹出快捷表情选择器，挂载 `message.bubbleBottom` 渲染回应胶囊条（含己方高亮态、一键切换）与回应成员详情弹窗（调用 `Ops.messageReactionDetail`）。
+    - `@emkit/plugin-thread`（`plugin.thread`）：提供 `createThreadPlugin()`，扩展群消息菜单「发起/进入话题」与群详情「群话题」，挂载 `message.bubbleBottom` 翡翠绿话题入口条，并注册 `ThreadListPage` 与 `ThreadChatPage`（支持回复、退出与解散话题）。
+    - `@emkit/plugin-translate`（`plugin.translate`）：提供 `createTranslatePlugin({ defaultTargetLang?, translateProvider? })`，扩展文本消息菜单「翻译 / 隐藏译文」，支持自定义 `translateProvider` 通过 `ops.intercept(Ops.messageTranslate)` 接管翻译逻辑，未传时默认调用环信 5.x SDK 并在未开通服务时优雅触发 `EventNames.feedback` 提示，挂载 `message.bubbleBottom` 渲染译文卡片与「收起」按钮。
+  - **Demo 完整接入与文档更新**：
+    - 在 `demo/package.json` 引入 3 个本地插件包并在 `demo/src/kit-setup.ts` 显式注入，其中翻译插件优先尝试调用环信 SDK 原生翻译，未开通时优雅回退示例译文便于体验。
+    - 同步全部包版本号至 `0.2.0`，更新 `README.md`、`docs/customization.md` 与 `CHANGELOG.md`，并补齐 3 个插件包的 Vitest 单元测试（全库 9 个测试文件、53 个测试用例全部通过）。
 
 ## [0.1.14] - 2026-12-20
 

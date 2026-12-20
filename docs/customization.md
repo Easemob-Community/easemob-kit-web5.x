@@ -1,6 +1,6 @@
 # `@emkit/vue` 自定义与扩展指南
 
-本文档面向需要深度定制视觉样式、交互动作、消息渲染、业务流程或开发独立插件的 Web 开发者。所有示例均基于 `@emkit/vue`（`0.1.14`）真实公开 API 编写。
+本文档面向需要深度定制视觉样式、交互动作、消息渲染、业务流程或开发独立插件的 Web 开发者。所有示例均基于 `@emkit/vue`（`0.2.0`）真实公开 API 编写。
 
 ---
 
@@ -460,15 +460,77 @@ await defaultKit.run(Ops.groupFetchInfo, { groupId: 'group_1001' })
 
 插件实现 `EmPlugin` 接口：`{ id, version, requires, replaces, install(api), onLogin, onLogout }`。`install(api)` 拿到的 `api`（`EmkitApi`）与宿主扩展点完全一致，运行时能力（`run`、`presentForResult`、`page`）通过传给 Op 与 Step 的 `ctx` 提供。
 
-### 2. 替换内置插件与冲突治理
+### 2. 内置插件清单与冲突治理
 
-`@emkit/core` 默认自动加载 5 个内置插件：`builtin.location`、`builtin.contact`、`builtin.media`、`builtin.voice`、`builtin.dialog`。
+`@emkit/core` 与 `@emkit/vue` 默认自动加载 **10 个内置插件**：
+- **一期基础内置插件（5 个）**：`builtin.location`、`builtin.contact`、`builtin.media`、`builtin.voice`、`builtin.dialog`。
+- **二期高阶消息内置插件（5 个）**：
+  - `builtin.quote`：接管消息菜单「引用」动作，通过 `beforeSend` 写入 `ext.msgQuote`，挂载 `composer.top` 引用预览条与 `message.bubbleTop` 引用块（点击回跳并高亮原消息）。
+  - `builtin.edit`：接管己方文本消息菜单「编辑」动作，挂载 `composer.top` 编辑条与 `message.status`「已编辑」标注。
+  - `builtin.pin`：注册 `PageIds.pinnedMessages` 置顶消息列表页，接管「置顶 / 取消置顶」动作并挂载 `chat.banner` 置顶横幅。
+  - `builtin.forward`：注册 `MessageType.Combine` 合并转发气泡、`PageIds.combineDetail` 聊天记录详情页与 `PageIds.forwardTarget` 转发目标选择页，接管「转发」与「多选」动作。
+  - `builtin.report`：注册 `PageIds.reportMessage` 举报页，接管「举报」动作并驱动 `message.reportFlow` 流程。
 
 - **加载顺序**：内置插件 → `setup` 传入的宿主插件（按数组顺序）→ 宿主在 `setup` 后直接调用的配置（优先级最高）。
 - **冲突直接报错**：每个操作（`register` / `override`）、页面、消息渲染器均记录所有者。若两个插件修改同一项，会在 `setup` 阶段立即抛错并指出冲突双方；若插件有意替换某个内置插件或其他插件，必须在定义中显式声明 `replaces: ['<目标插件 id>']`。
-- **版本与依赖检查**：`requires.kit` 支持 SemVer 范围（如 `^0.1.0`、`>=0.1.14`）；`requires.plugins` 声明前置插件依赖，不满足时在 `setup` 阶段直接报错。
+- **版本与依赖检查**：`requires.kit` 支持 SemVer 范围（如 `^0.2.0`、`>=0.2.0`）；`requires.plugins` 声明前置插件依赖，不满足时在 `setup` 阶段直接报错。
 
-### 3. 完整示例：编写高德地图插件替换 `builtin.location`
+### 3. 安装与接入二期 3 个独立外部插件包
+
+除 5 个内置二期插件外，表情回应、群话题与消息翻译以独立外部插件包交付（位于 `packages/plugin-*`），宿主按需安装并在 `defaultKit.setup(client, { plugins: [...] })` 中显式注入：
+
+| 插件包名 | 插件 ID | 工厂函数 | 能力说明 |
+| --- | --- | --- | --- |
+| `@emkit/plugin-reaction` | `plugin.reaction` | `createReactionPlugin({ quickEmojis? })` | 扩展消息菜单「表情回应」弹出快捷表情选择器，挂载 `message.bubbleBottom` 展示回应胶囊条、己方高亮切换与回应成员详情弹窗 |
+| `@emkit/plugin-thread` | `plugin.thread` | `createThreadPlugin()` | 扩展群消息菜单「发起/进入话题」与群详情「群话题」，挂载 `message.bubbleBottom` 翡翠绿话题入口条，注册 `threadList` 与 `threadChat` 页面 |
+| `@emkit/plugin-translate` | `plugin.translate` | `createTranslatePlugin({ defaultTargetLang?, translateProvider? })` | 扩展文本消息菜单「翻译 / 隐藏译文」，支持通过 `translateProvider` 拦截 `Ops.messageTranslate` 接管翻译，挂载 `message.bubbleBottom` 译文卡片与「收起」按钮 |
+
+**本地 workspace / 依赖配置（`package.json`）**：
+
+```json
+{
+  "dependencies": {
+    "@emkit/vue": "file:../packages/vue",
+    "@emkit/plugin-reaction": "file:../packages/plugin-reaction",
+    "@emkit/plugin-thread": "file:../packages/plugin-thread",
+    "@emkit/plugin-translate": "file:../packages/plugin-translate"
+  }
+}
+```
+
+**在宿主初始化时显式注入（零冲突接入示例）**：
+
+```ts
+import { defaultKit, registerVuePages } from '@emkit/vue'
+import { createReactionPlugin } from '@emkit/plugin-reaction'
+import { createThreadPlugin } from '@emkit/plugin-thread'
+import { createTranslatePlugin } from '@emkit/plugin-translate'
+
+defaultKit.reset()
+registerVuePages(defaultKit)
+
+defaultKit.setup(client, {
+  tokenProvider,
+  plugins: [
+    // 1. 表情回应插件（可自定义快捷表情列表）
+    createReactionPlugin({
+      quickEmojis: ['👍', '❤️', '😂', '😮', '😢', '🙏'],
+    }),
+    // 2. 群话题插件
+    createThreadPlugin(),
+    // 3. 消息翻译插件（不传 translateProvider 时默认走环信 5.x SDK 原生翻译）
+    createTranslatePlugin({
+      defaultTargetLang: 'zh-Hans',
+      // 可选：接入自定义翻译服务或在 SDK 未开通翻译时提供降级逻辑
+      async translateProvider(text, targetLang) {
+        return `[${targetLang}] ${text}`
+      },
+    }),
+  ],
+})
+```
+
+### 4. 完整示例：编写高德地图插件替换 `builtin.location`
 
 ```ts
 import {

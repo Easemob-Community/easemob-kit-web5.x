@@ -1,6 +1,6 @@
 # 环信 UIKit 5.x Web（`@emkit/vue`）
 
-面向第三方 Web 开发者的环信即时通讯 UI 组件库（基于环信 `easemob-websdk` 5.x 从头自研，**当前版本 `0.1.14`**）。仓库采用 Monorepo 结构，包含框架无关的核心层 `@emkit/core` 与 Vue 3 封装层 `@emkit/vue`；对外交付时 `@emkit/vue` 内联 `@emkit/core`，集成方只需引入单个包即可开箱获得会话列表、单聊、群聊、通讯录、好友申请与完整富媒体消息体验。
+面向第三方 Web 开发者的环信即时通讯 UI 组件库（基于环信 `easemob-websdk` 5.x 从头自研，**当前版本 `0.2.0`**）。仓库采用 Monorepo 结构，包含框架无关的核心层 `@emkit/core`、Vue 3 封装层 `@emkit/vue` 以及二期独立外部插件包 `@emkit/plugin-reaction`、`@emkit/plugin-thread`、`@emkit/plugin-translate`；对外交付时 `@emkit/vue` 内联 `@emkit/core`，集成方只需引入单个包即可开箱获得会话列表、单聊、群聊、通讯录、好友申请、富媒体消息与二期高阶消息能力。
 
 ---
 
@@ -42,7 +42,9 @@
 | **通讯录与中文拼音索引** | 顶部搜索栏、新的朋友（好友申请列表、同意/拒绝）、我的群聊、按中文拼音首字母 `A–Z` 与 `#` 零依赖自动分组（`groupContactsByLetter`），右侧悬浮竖排 `A–Z #` 索引条，支持点击与按住上下拖动（`pointerdown/move/up` + 中央半透明字母气泡提示 + `#0E8A78` 当前高亮） |
 | **群组管理** | 发起群聊（选成员 → 填群信息 → 建群 → 进入聊天）、群详情、群成员列表、邀请/移除成员、设为管理员、转让群主、退出群聊、解散群聊 |
 | **双端自适应布局** | 桌面端三栏（56px 深色 Rail + 264px 列表栏 + 主内容区，右侧资料栏按需抽屉展开）与移动端 H5 单栏（底部 Tab + 全屏页面栈），默认按 `900px` 视口宽度自动切换 |
-| **后续期入口预留** | 转发、多选、表情回应、翻译、语音转文字、消息置顶、编辑、举报、话题、快捷回复、音视频通话均保留默认入口，点击时发出 `EventNames.featureUnavailable` 事件 |
+| **二期内置高阶插件（5 个）** | 默认随 `@emkit/vue` 加载，全部通过公开插槽与扩展点实现：`builtin.quote`（引用回复与点击回跳高亮）、`builtin.edit`（己方文本编辑与「已编辑」标注）、`builtin.pin`（消息置顶横幅与置顶消息列表页）、`builtin.forward`（单条转发、多选工具栏、逐条/合并转发与聊天记录详情页）、`builtin.report`（消息举报原因选择与提交） |
+| **二期独立外部插件包（3 个）** | 按需在 `setup(client, { plugins: [...] })` 中显式注入：`@emkit/plugin-reaction`（快捷表情回应、胶囊条与回应成员详情弹窗）、`@emkit/plugin-thread`（群话题入口条、群话题列表页与话题聊天页）、`@emkit/plugin-translate`（文本消息翻译、译文卡片与自定义 `translateProvider` 接管） |
+| **后续期入口预留** | 语音转文字、快捷回复、音视频通话等非本期能力保留默认入口，点击时发出 `EventNames.featureUnavailable` 事件 |
 
 ---
 

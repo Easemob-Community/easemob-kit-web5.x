@@ -1,0 +1,23 @@
+{
+  "name": "@emkit/plugin-reaction",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "环信 UIKit 5.x 消息表情回应（Reaction）独立外部插件包",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "src"
+  ],
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "@emkit/vue": "^0.2.0",
+    "vue": "^3.4.0"
+  }
+}

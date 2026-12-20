@@ -18,7 +18,10 @@
     "baseUrl": ".",
     "paths": {
       "@emkit/core": ["packages/core/src/index.ts"],
-      "@emkit/vue": ["packages/vue/src/index.ts"]
+      "@emkit/vue": ["packages/vue/src/index.ts"],
+      "@emkit/plugin-reaction": ["packages/plugin-reaction/src/index.ts"],
+      "@emkit/plugin-thread": ["packages/plugin-thread/src/index.ts"],
+      "@emkit/plugin-translate": ["packages/plugin-translate/src/index.ts"]
     }
   },
   "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.vue", "*.ts"]
