@@ -341,8 +341,6 @@ export interface SdkClientLike {
       url?: string
       secret?: string
     }): Promise<ReadonlyArray<SdkMessageLike>>
-    /** 可选举报消息接口（SDK 5.2.1 未提供时优雅降级） */
-    reportMessage?(params: { messageId: string; reportType: string; reportReason?: string }): Promise<void>
     /** 添加消息 Reaction */
     addReaction?(params: { messageId: string; reaction: string }): Promise<void>
     /** 移除消息 Reaction */
@@ -2383,23 +2381,13 @@ export function setupDataLayer(
     }
   )
 
-  kit.registerBuiltin<MessageReportInput, void>(Ops.messageReport, async (input) => {
-    if (client?.chatManager?.reportMessage) {
-      await client.chatManager.reportMessage({
-        messageId: input.messageId,
-        reportType: input.tag,
-        reportReason: input.reason,
-      })
-      kit.events.emit(EventNames.feedback, {
-        kind: 'success',
-        messageKey: 'message.report.submitted',
-      })
-      return
-    }
-    // easemob-websdk 5.2.1 未提供 reportMessage，优雅提示由宿主 override 对接自有审核服务
+  // 环信 5.x 已明确不再支持客户端消息举报：
+  // UIKit 默认不调用 SDK，仅派发清晰 feedback 提示宿主通过 override(Ops.messageReport) 对接业务 AppServer
+  kit.registerBuiltin<MessageReportInput, void>(Ops.messageReport, async () => {
     kit.events.emit(EventNames.feedback, {
       kind: 'info',
-      messageKey: 'message.report.submitted',
+      messageKey: 'message.report.unsupportedInSdk',
+      message: '环信 5.x 不支持客户端消息举报，请通过 override(Ops.messageReport) 对接业务 AppServer',
     })
   })
 

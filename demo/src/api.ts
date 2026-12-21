@@ -118,3 +118,39 @@ export async function searchUsersOnServer(
   const data = (await res.json()) as { users?: ServerUserProfile[] }
   return data.users ?? []
 }
+
+/** 业务服务端消息举报请求体 */
+export interface ReportMessagePayload {
+  /** 被举报消息 ID */
+  messageId: string
+  /** 消息所属会话 ID */
+  conversationId: string
+  /** 会话类型（single / group） */
+  conversationType: string
+  /** 举报类别标签 */
+  tag: string
+  /** 补充举报说明 */
+  reason: string
+}
+
+/** 调用 server-demo 提交消息举报记录（环信 5.x 不支持客户端举报，由业务 AppServer 承接） */
+export async function reportMessageOnServer(
+  sessionToken: string,
+  payload: ReportMessagePayload
+): Promise<{ reportId: string; status: string }> {
+  // 发起 POST /api/messages/report 请求，携带 Bearer sessionToken 与完整举报载荷
+  const res = await fetch(urlOf('/api/messages/report'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    // 解析服务端返回的错误文案，便于宿主通过 feedback 提示用户
+    const body = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new Error(body.error || `提交举报失败（${res.status}）`)
+  }
+  return (await res.json()) as { reportId: string; status: string }
+}

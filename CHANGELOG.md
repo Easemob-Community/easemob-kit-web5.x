@@ -2,6 +2,16 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` / `@emkit/plugin-*` 等）各版本的变更内容。
 
+## [0.2.3] - 2026-12-21
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-21
+- **修改版本**：`0.2.3`
+- **修改内容**：
+  - **厘清消息举报分层边界（`@emkit/core`）**：环信 5.x 已明确不再支持客户端消息举报，清理 `packages/core/src/data-layer.ts` 中 `SdkClientLike.chatManager.reportMessage` 接口声明与 `Ops.messageReport` 内尝试调用 `chatManager.reportMessage` 的代码；默认实现改为仅派发清晰的 `EventNames.feedback` 事件（`messageKey: 'message.report.unsupportedInSdk'`），明确提示宿主通过 `override(Ops.messageReport)` 对接业务 AppServer。
+  - **Demo 对接业务服务端消息举报（`demo`）**：在 `demo/src/api.ts` 新增 `reportMessageOnServer`，并在 `demo/src/kit-setup.ts` 通过 `defaultKit.override(Ops.messageReport, ...)` 真实调用 `server-demo` 的 `POST ${apiBase}/api/messages/report`（携带 `Authorization: Bearer <sessionToken>` 及 `{ messageId, conversationId, conversationType, tag, reason }`），成功后派发 `EventNames.feedback` 提示「举报已提交至业务服务端」。
+  - **同步单元测试与版本号**：更新 `data-layer-phase2.test.ts` 中对 `Ops.messageReport` 默认提示与 `override` 接管的断言；迭代根包、`@emkit/core`（含 `KIT_VERSION`）、`@emkit/vue` 与 `demo` 版本号至 `0.2.3`。
+
 ## [0.2.2] - 2026-12-20
 
 - **修改人**：dujiepeng

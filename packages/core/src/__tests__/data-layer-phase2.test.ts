@@ -338,19 +338,28 @@ describe('@emkit/core 二期数据层与高阶 Op', () => {
     expect(downloaded.messages[0].text).toBe('消息1')
   })
 
-  it('消息举报：SDK 未提供 reportMessage 时优雅发出 feedback 提示，且支持宿主 override', async () => {
-    const feedbacks: unknown[] = []
-    kit.events.on(EventNames.feedback, (p) => feedbacks.push(p))
+  it('消息举报：默认不调用 SDK，仅派发清晰 feedback 提示宿主通过 override 对接业务 AppServer', async () => {
+    // 收集默认实现派发的 feedback 事件
+    const feedbacks: Array<{ kind?: string; messageKey?: string; message?: string }> = []
+    kit.events.on(EventNames.feedback, (p) => {
+      feedbacks.push((p ?? {}) as { kind?: string; messageKey?: string; message?: string })
+    })
+    // 调用默认 message.report Op，应仅派发说明环信 5.x 不支持客户端举报的提示事件
     await kit.run(Ops.messageReport, { messageId: 'm_1', tag: '垃圾广告', reason: '广告链接' })
     expect(feedbacks.length).toBe(1)
+    expect(feedbacks[0]?.kind).toBe('info')
+    expect(feedbacks[0]?.messageKey).toBe('message.report.unsupportedInSdk')
+    expect(feedbacks[0]?.message).toContain('override(Ops.messageReport)')
+    expect(feedbacks[0]?.message).toContain('AppServer')
 
-    // 宿主 override 对接自有审核服务
+    // 宿主通过 override(Ops.messageReport) 接管并对接业务 AppServer 后，不再触发默认提示
     const reported: unknown[] = []
     kit.override(Ops.messageReport, async (inp) => {
       reported.push(inp)
     })
     await kit.run(Ops.messageReport, { messageId: 'm_2', tag: '欺诈钓鱼' })
     expect(reported).toEqual([{ messageId: 'm_2', tag: '欺诈钓鱼' }])
+    expect(feedbacks.length).toBe(1)
   })
 
   it('消息 Reaction 与翻译：支持添加/移除/查询/详情、译文缓存与错误透出', async () => {

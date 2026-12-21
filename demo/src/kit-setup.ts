@@ -29,7 +29,7 @@ import {
 import { createReactionPlugin } from '@emkit/plugin-reaction'
 import { createThreadPlugin } from '@emkit/plugin-thread'
 import { createTranslatePlugin } from '@emkit/plugin-translate'
-import { renewEasemobToken, searchUsersOnServer } from './api'
+import { renewEasemobToken, reportMessageOnServer, searchUsersOnServer } from './api'
 import LocationBubble from './components/LocationBubble.vue'
 
 /** 全局 Toast 回调，由 App.vue 注入 */
@@ -278,6 +278,60 @@ export function initDemoKit(options: { offlinePreview?: boolean; appKey?: string
       (u) => u.userId.toLowerCase().includes(lower) || u.nickname.toLowerCase().includes(lower)
     )
     return { items: matched }
+  })
+
+  // 演示 4：消息举报分层边界——环信 5.x 不支持客户端举报，由 demo 通过 override 对接业务 AppServer
+  defaultKit.override(Ops.messageReport, async (input) => {
+    // 从数据层读取被举报消息快照，补齐所属会话 ID 与会话类型
+    const snapshot = defaultKit.getMessageSnapshot(input.messageId)
+    const conversationId = snapshot?.conversationId ?? ''
+    const conversationType = snapshot?.conversationType ?? ConversationType.Single
+    const reason = input.reason ?? ''
+
+    // 离线预览模式不发起网络请求，直接给出本地反馈提示
+    if (offlinePreview) {
+      defaultKit.events.emit(EventNames.feedback, {
+        kind: 'success',
+        messageKey: 'message.report.submitted',
+        message: '举报已提交至业务服务端',
+      })
+      return
+    }
+
+    // 真实登录模式校验 AppSessionToken 后请求 server-demo POST /api/messages/report
+    if (!currentSessionToken) {
+      defaultKit.events.emit(EventNames.feedback, {
+        kind: 'error',
+        messageKey: 'message.report.failed',
+        message: '提交举报失败：缺少 App 登录态，请重新登录',
+      })
+      throw new Error('缺少 App 登录态，请重新登录')
+    }
+
+    try {
+      await reportMessageOnServer(currentSessionToken, {
+        messageId: input.messageId,
+        conversationId,
+        conversationType,
+        tag: input.tag,
+        reason,
+      })
+      // 业务服务端落盘成功后，通过标准 feedback 事件通知宿主展示成功提示
+      defaultKit.events.emit(EventNames.feedback, {
+        kind: 'success',
+        messageKey: 'message.report.submitted',
+        message: '举报已提交至业务服务端',
+      })
+    } catch (err) {
+      // 网络或服务端异常时向宿主上报错误反馈，再向上抛出给流程层
+      const raw = err instanceof Error ? err.message : String(err ?? '')
+      defaultKit.events.emit(EventNames.feedback, {
+        kind: 'error',
+        messageKey: 'message.report.failed',
+        message: raw ? `提交举报失败：${raw}` : '提交举报失败，请稍后重试',
+      })
+      throw err
+    }
   })
 
   // 离线预览模式：预置演示会话、好友与群聊，方便免 server-demo 直接体验完整桌面交互

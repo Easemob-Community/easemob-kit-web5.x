@@ -53,7 +53,7 @@ import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
 // 当前核心包版本（用于插件 requires.kit 版本范围检查）
-export const KIT_VERSION = '0.2.0'
+export const KIT_VERSION = '0.2.3'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 
