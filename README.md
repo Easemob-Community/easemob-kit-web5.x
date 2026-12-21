@@ -147,7 +147,7 @@ npm install ./libs/emkit-vue-0.1.14.tgz
 如果你已克隆本仓库到本地，可先执行打包脚本生成 `.tgz` 或直接通过本地目录依赖：
 
 ```bash
-# 在 easemob-uikit-web5.x 仓库根目录执行
+# 在 easemob-kit-web5.x 仓库根目录执行
 npm install
 npm run pack:vue
 # 产物将输出为 packages/vue/emkit-vue-0.1.14.tgz（或根目录同目录）
@@ -158,7 +158,7 @@ npm run pack:vue
 ```json
 {
   "dependencies": {
-    "@emkit/vue": "file:../easemob-uikit-web5.x/packages/vue",
+    "@emkit/vue": "file:../easemob-kit-web5.x/packages/vue",
     "easemob-websdk": "^5.2.1",
     "vue": "^3.5.0"
   }
@@ -327,7 +327,7 @@ function handleOpenProfile(): void {
 
 ### 1. 启动本仓库 `demo/`
 
-在 `easemob-uikit-web5.x` 仓库根目录依次执行：
+在 `easemob-kit-web5.x` 仓库根目录依次执行：
 
 ```bash
 # 1. 构建本地 @emkit/vue 产物
