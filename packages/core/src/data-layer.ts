@@ -435,7 +435,9 @@ export interface SdkClientLike {
     changeGroupOwner?(params: { groupId: string; newOwner: string }): Promise<void>
   }
   userInfoManager?: {
-    getUserInfoByUserId?(params: { userIds: string[] }): Promise<ReadonlyArray<{ userId: string; nickname?: string; avatarUrl?: string }>>
+    getUserInfoByUserId?(params: { userIds: string[] }): Promise<
+      ReadonlyArray<{ userId: string; nickname?: string; avatarUrl?: string; avatarurl?: string }>
+    >
   }
   pushManager?: {
     setConversationSilentMode?(params: { conversationId: string; conversationType: string; remindType: string }): Promise<unknown>
@@ -470,6 +472,8 @@ export interface SdkClientLike {
 export interface DataLayerConfig {
   /** 宿主提供的 token 获取回调（登录与 token 即将过期续期时调用） */
   tokenProvider?: (userId: string) => Promise<string>
+  /** 宿主提供的批量用户资料拉取回调（缺失资料时优先调用） */
+  profileProvider?: (userIds: string[]) => Promise<readonly User[]>
 }
 
 /** 数据层句柄，供 kit.reset / 切换 client 时解绑监听与清理内存 */
@@ -925,6 +929,12 @@ export function setupDataLayer(
   /** 附件上传进度订阅者表：按消息 id 精准通知渲染器刷新进度 */
   const uploadProgressListeners = new Map<string, Set<(progress: number | undefined) => void>>()
   const userListeners = new Map<string, Set<(user: User | undefined) => void>>()
+  // 全量用户资料 Map 订阅者集合（供聊天页/会话列表/通讯录响应式渲染头像与昵称）
+  const allUsersListeners = new Set<(users: ReadonlyMap<string, User>) => void>()
+  // 正在拉取中的用户 ID 集合，避免并发重复请求同一用户资料
+  const inFlightProfileIds = new Set<string>()
+  // 已通过 fetchUserProfiles 主动拉取过的用户 ID 集合（防止反复请求未设置头像的用户）
+  const fetchedProfileIds = new Set<string>()
   const groupListeners = new Map<string, Set<(group: Group | undefined) => void>>()
   const groupMemberListeners = new Map<string, Set<(members: readonly GroupMember[]) => void>>()
   const contactListeners = new Set<(list: readonly User[]) => void>()
@@ -1003,6 +1013,13 @@ export function setupDataLayer(
     if (!listeners) return
     const snap = users.get(userId)
     for (const fn of listeners) fn(snap)
+  }
+
+  /** 通知全量用户资料表订阅者（每次推送新的 Map 快照以确保 Vue 响应式触发） */
+  function notifyAllUsers(): void {
+    if (allUsersListeners.size === 0) return
+    const snap = new Map(users)
+    for (const fn of allUsersListeners) fn(snap)
   }
 
   function notifyGroup(groupId: string): void {
@@ -1210,12 +1227,20 @@ export function setupDataLayer(
   function upsertConversation(conv: Conversation): void {
     const key = convKey(conv.type, conv.conversationId)
     const prev = conversations.get(key)
+    // 单聊会话优先补齐已缓存的用户昵称与头像
+    const cachedUser = conv.type === ConversationType.Single ? users.get(conv.conversationId) : undefined
+    const resolvedName =
+      (conv.name && conv.name !== conv.conversationId ? conv.name : undefined) ??
+      cachedUser?.nickname ??
+      prev?.name ??
+      conv.name
+    const resolvedAvatar = conv.avatarUrl ?? cachedUser?.avatarUrl ?? prev?.avatarUrl
     // 保留已有名称/头像/免打扰标记，避免局部刷新丢失字段
     conversations.set(key, {
       ...prev,
       ...conv,
-      name: conv.name ?? prev?.name,
-      avatarUrl: conv.avatarUrl ?? prev?.avatarUrl,
+      name: resolvedName,
+      avatarUrl: resolvedAvatar,
       isMuted: conv.isMuted ?? prev?.isMuted ?? false,
     })
   }
@@ -1268,10 +1293,57 @@ export function setupDataLayer(
     notifyMessages(entry.key)
   }
 
-  function upsertUser(user: User): void {
+  function upsertUser(user: User, silentBatch = false): void {
+    if (!user?.userId) return
     const prev = users.get(user.userId)
-    users.set(user.userId, { ...prev, ...user })
+    // 精确合并：显式传入的字段（含空字符串以支持清空头像）覆盖旧值，undefined 保留旧值
+    const merged: User = {
+      ...prev,
+      userId: user.userId,
+      nickname: user.nickname !== undefined ? user.nickname : prev?.nickname,
+      avatarUrl: user.avatarUrl !== undefined ? user.avatarUrl : prev?.avatarUrl,
+    }
+    users.set(user.userId, merged)
     notifyUser(user.userId)
+
+    // 若好友列表中存在该用户，同步刷新其昵称与头像
+    const prevContact = contacts.get(user.userId)
+    if (prevContact) {
+      contacts.set(user.userId, { ...prevContact, ...merged })
+      if (!silentBatch) notifyContacts()
+    }
+
+    // 若会话列表中存在对应单聊会话，同步刷新会话名称与头像
+    const singleKey = convKey(ConversationType.Single, user.userId)
+    const prevConv = conversations.get(singleKey)
+    if (prevConv) {
+      conversations.set(singleKey, {
+        ...prevConv,
+        name: merged.nickname?.trim() || prevConv.name,
+        avatarUrl: merged.avatarUrl !== undefined ? merged.avatarUrl : prevConv.avatarUrl,
+      })
+      if (!silentBatch) notifyConversations()
+    }
+
+    if (!silentBatch) {
+      notifyAllUsers()
+    }
+  }
+
+  /** 批量幂等写入用户资料，合并触发全量用户/好友/会话通知以减少重绘次数 */
+  function upsertUsersBatch(list: readonly User[]): void {
+    if (!list || list.length === 0) return
+    let touchedContacts = false
+    let touchedConvs = false
+    for (const item of list) {
+      if (!item?.userId) continue
+      if (contacts.has(item.userId)) touchedContacts = true
+      if (conversations.has(convKey(ConversationType.Single, item.userId))) touchedConvs = true
+      upsertUser(item, true)
+    }
+    notifyAllUsers()
+    if (touchedContacts) notifyContacts()
+    if (touchedConvs) notifyConversations()
   }
 
   function upsertGroup(group: Group): void {
@@ -1296,6 +1368,8 @@ export function setupDataLayer(
     messageIndex.clear()
     uploadProgressMap.clear()
     users.clear()
+    inFlightProfileIds.clear()
+    fetchedProfileIds.clear()
     contacts.clear()
     contactRequests.clear()
     groups.clear()
@@ -1310,6 +1384,7 @@ export function setupDataLayer(
     for (const key of touchedMessageKeys) notifyMessages(key)
     for (const id of touchedProgressIds) notifyUploadProgress(id)
     for (const uid of touchedUsers) notifyUser(uid)
+    notifyAllUsers()
     for (const gid of touchedGroups) notifyGroup(gid)
     for (const gid of touchedMemberGroups) notifyGroupMembers(gid)
     for (const cid of touchedPinnedConvs) notifyPinnedMessages(cid)
@@ -3260,6 +3335,8 @@ export function setupDataLayer(
     }
   }
 
+  kit.getCurrentUserId = () => loggedInUserId ?? client?.getCurrentUserId?.() ?? null
+
   kit.subscribeUser = (userId, listener) => {
     let set = userListeners.get(userId)
     if (!set) {
@@ -3274,6 +3351,109 @@ export function setupDataLayer(
     }
   }
   kit.getUserSnapshot = (userId) => users.get(userId)
+
+  kit.subscribeUsers = (listener) => {
+    allUsersListeners.add(listener)
+    // 订阅时立即同步推送当前已缓存的用户资料表快照
+    listener(new Map(users))
+    return () => {
+      allUsersListeners.delete(listener)
+    }
+  }
+  kit.getUsersSnapshot = () => new Map(users)
+
+  kit.upsertUsers = (list) => {
+    upsertUsersBatch(list)
+  }
+
+  kit.fetchUserProfiles = async (userIds, options) => {
+    const force = options?.force === true
+    // 去重、过滤空串，并跳过已有资料或正在请求中的用户
+    const pendingIds: string[] = []
+    const seen = new Set<string>()
+    for (const rawId of userIds) {
+      const uid = rawId?.trim()
+      if (!uid || seen.has(uid)) continue
+      seen.add(uid)
+      if (inFlightProfileIds.has(uid)) continue
+      if (!force) {
+        if (fetchedProfileIds.has(uid)) continue
+        const cached = users.get(uid)
+        const hasNickname = Boolean(cached?.nickname?.trim() && cached.nickname.trim() !== uid)
+        const hasAvatar = Boolean(cached?.avatarUrl?.trim())
+        // 仅当昵称与头像均已完整缓存时跳过，若缺头像仍主动拉取一次补齐
+        if (hasNickname && hasAvatar) continue
+      }
+      pendingIds.push(uid)
+    }
+    if (pendingIds.length === 0) return []
+
+    for (const uid of pendingIds) inFlightProfileIds.add(uid)
+    const fetchedMap = new Map<string, User>()
+
+    try {
+      // 1. 优先调用宿主注入的 profileProvider 批量拉取资料
+      const provider = config.profileProvider
+      if (provider) {
+        try {
+          const provided = await provider(pendingIds)
+          for (const item of provided ?? []) {
+            if (!item?.userId) continue
+            fetchedMap.set(item.userId, {
+              userId: item.userId,
+              nickname: item.nickname?.trim() || undefined,
+              avatarUrl: item.avatarUrl?.trim() || undefined,
+            })
+          }
+        } catch {
+          // 宿主 profileProvider 失败时回退至 SDK userInfoManager
+        }
+      }
+
+      // 2. 对宿主未覆盖的用户，兜底调用环信 SDK userInfoManager.getUserInfoByUserId
+      const remainIds = pendingIds.filter((uid) => !fetchedMap.has(uid))
+      if (remainIds.length > 0 && client?.userInfoManager?.getUserInfoByUserId) {
+        try {
+          const rawRes = await client.userInfoManager.getUserInfoByUserId({ userIds: remainIds })
+          // 兼容 SDK 返回数组或 { [userId]: info } 对象两种结构
+          const entries: Array<{ userId: string; nickname?: string; avatarUrl?: string; avatarurl?: string }> =
+            Array.isArray(rawRes)
+              ? rawRes
+              : rawRes && typeof rawRes === 'object'
+                ? Object.entries(rawRes as unknown as Record<string, Record<string, unknown>>).map(([uid, info]) => ({
+                    userId: String((info?.userId as string | undefined) || uid),
+                    nickname: typeof info?.nickname === 'string' ? info.nickname : undefined,
+                    avatarUrl: typeof info?.avatarUrl === 'string' ? info.avatarUrl : undefined,
+                    avatarurl: typeof info?.avatarurl === 'string' ? info.avatarurl : undefined,
+                  }))
+                : []
+          for (const info of entries) {
+            if (!info?.userId) continue
+            const nickname = info.nickname?.trim() || undefined
+            const avatarUrl = (info.avatarUrl ?? info.avatarurl)?.trim() || undefined
+            if (nickname || avatarUrl) {
+              fetchedMap.set(info.userId, {
+                userId: info.userId,
+                nickname,
+                avatarUrl,
+              })
+            }
+          }
+        } catch {
+          // SDK 拉取资料异常静默忽略，不阻塞聊天页渲染
+        }
+      }
+
+      const result = Array.from(fetchedMap.values())
+      if (result.length > 0) {
+        upsertUsersBatch(result)
+      }
+      for (const uid of pendingIds) fetchedProfileIds.add(uid)
+      return result
+    } finally {
+      for (const uid of pendingIds) inFlightProfileIds.delete(uid)
+    }
+  }
 
   kit.subscribeGroup = (groupId, listener) => {
     let set = groupListeners.get(groupId)

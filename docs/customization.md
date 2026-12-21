@@ -1,6 +1,6 @@
 # `@emkit/vue` 自定义与扩展指南
 
-本文档面向需要深度定制视觉样式、交互动作、消息渲染、业务流程或开发独立插件的 Web 开发者。所有示例均基于 `@emkit/vue`（`0.2.0`）真实公开 API 编写。
+本文档面向需要深度定制视觉样式、交互动作、消息渲染、业务流程或开发独立插件的 Web 开发者。所有示例均基于 `@emkit/vue`（`0.2.4`）真实公开 API 编写。
 
 ---
 
@@ -42,6 +42,12 @@ defaultKit.theme.register({
   '--emk-radius-md': '14px',
 })
 ```
+
+**实拍效果对比（默认翡翠绿 vs 品牌深海蓝 Token 覆写）**：
+
+| 默认效果（翡翠绿 `#0E8A78`） | 定制效果（品牌深海蓝 `#2563EB` + `14px` 圆角） |
+| :---: | :---: |
+| ![默认聊天页](./images/06_chat.png) | ![品牌深海蓝主题定制](./images/custom/custom_01_theme_brand.png) |
 
 **常用主题 Token 一览**：
 
@@ -116,6 +122,12 @@ defaultKit.actions.extend(ActionListIds.composerPlus, (defaults, ctx, payload) =
 ])
 ```
 
+**实拍效果对比（默认加号面板 vs `actions.extend` 隐藏部分项并追加「红包」「投票」）**：
+
+| 默认加号面板 | 定制加号面板（追加「红包」「投票」业务按钮） |
+| :---: | :---: |
+| ![默认加号面板](./images/08_chat_plus.png) | ![定制加号面板](./images/custom/custom_02_plus_actions.png) |
+
 **内置 `ActionListIds` 清单**：
 - `ActionListIds.composerPlus`：聊天加号面板（4×2 分页网格）
 - `ActionListIds.messageLongPress`：消息右键/长按菜单
@@ -183,6 +195,12 @@ defaultKit.setAdapter(customAdapter)
 ```
 
 此外，`@emkit/core` 同步预留了全局插槽注册表 `defaultKit.slots.register(slotId, fn)`，支持以下 `SlotIds` 常量供插件与跨端配置使用：`SlotIds.messageBubbleTop`、`SlotIds.messageBubbleBottom`、`SlotIds.messageStatus`、`SlotIds.composerTop`、`SlotIds.composerBottom`、`SlotIds.conversationItemTrailing`、`SlotIds.chatBanner`。
+
+**实拍效果对比（默认聊天页 vs `SlotIds.chatBanner` 业务公告横幅 + `SlotIds.messageBubbleBottom` 业务标签）**：
+
+| 默认聊天页 | 局部插槽定制（顶部业务公告横幅 + 气泡下方业务标签） |
+| :---: | :---: |
+| ![默认聊天页](./images/06_chat.png) | ![局部插槽定制](./images/custom/custom_03_slots.png) |
 
 ### 2. 整页替换（`pages.register`）
 
@@ -362,6 +380,12 @@ defaultKit.intercept(Ops.locationView, async ({ location }) => {
   )
 })
 ```
+
+**实拍效果对比（标准聊天页 vs `beforeSend` / `afterReceive` + `registerRenderer` 收发双方位置静态地图卡片）**：
+
+| 默认聊天页 | 自定义全局消息渲染器（收发双方微信风位置静态地图卡片） |
+| :---: | :---: |
+| ![默认聊天页](./images/06_chat.png) | ![位置静态地图卡片渲染](./images/custom/custom_04_custom_renderer.png) |
 
 ---
 

@@ -2,7 +2,7 @@
   <!-- builtin.quote 输入栏上方引用预览条（挂载到 composer.top） -->
   <div v-if="activeQuote" class="emk-quote-bar" data-emk-quote-bar>
     <div class="emk-quote-bar-main">
-      <span class="emk-quote-bar-label">引用 {{ activeQuote.msgSender }}：</span>
+      <span class="emk-quote-bar-label">引用 {{ resolvedSenderName }}：</span>
       <span class="emk-quote-bar-text">{{ activeQuote.msgPreview }}</span>
     </div>
     <button
@@ -20,8 +20,9 @@
 
 <script setup lang="ts">
 // 引用预览条：实时监听 quote.changed 事件，展示当前会话待发送的引用消息
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { defaultKit, EventNames, type Kit, type QuoteRef } from '@emkit/core'
+import { useUser } from '../../composables'
 
 const props = withDefaults(
   defineProps<{
@@ -39,6 +40,14 @@ const props = withDefaults(
 )
 
 const activeQuote = ref<QuoteRef | null>(props.pendingQuote ?? null)
+// 订阅被引用发送者资料，引用预览条优先展示昵称
+const senderUser = useUser(
+  () => activeQuote.value?.msgSender ?? '',
+  () => props.kit
+)
+const resolvedSenderName = computed(
+  () => senderUser.value?.nickname?.trim() || activeQuote.value?.msgSender || ''
+)
 let unsubscribe: (() => void) | null = null
 
 watch(

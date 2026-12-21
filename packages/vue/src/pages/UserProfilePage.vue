@@ -8,13 +8,13 @@
 
     <div class="emk-profile-container">
       <div class="emk-profile-hero">
-        <img
-          v-if="user?.avatarUrl"
-          class="emk-avatar-lg-img"
-          :src="user.avatarUrl"
-          :alt="user.nickname || userId"
+        <EmAvatar
+          :avatar-url="user?.avatarUrl"
+          :name="user?.nickname || userId"
+          :id="userId"
+          :size="64"
+          :radius="14"
         />
-        <div v-else class="emk-avatar-lg">{{ initial }}</div>
         <div class="emk-hero-text">
           <div class="emk-profile-name">{{ user?.nickname || userId }}</div>
           <div class="emk-profile-id">ID：{{ userId }}</div>
@@ -54,7 +54,7 @@
 
 <script setup lang="ts">
 // 用户资料页：支持独立页与桌面通讯录右侧居中详情卡片两种模式
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import {
   ActionListIds,
   defaultKit,
@@ -63,6 +63,7 @@ import {
   type Kit,
 } from '@emkit/core'
 import { useContacts, useUser } from '../composables'
+import EmAvatar from '../components/EmAvatar.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -81,10 +82,20 @@ const emit = defineEmits<{
   (e: 'send-message', userId: string): void
 }>()
 
-const user = useUser(() => props.userId, props.kit)
+const user = useUser(() => props.userId, () => props.kit)
 const contacts = useContacts(props.kit)
 const isFriend = computed(() => contacts.value.some((c) => c.userId === props.userId))
-const initial = computed(() => (user.value?.nickname || props.userId || '?').slice(0, 1).toUpperCase())
+
+// 打开用户资料页或切换 userId 时，自动补齐缺失的用户头像与昵称
+watch(
+  () => props.userId,
+  (uid) => {
+    if (uid) {
+      void props.kit.fetchUserProfiles([uid]).catch(() => {})
+    }
+  },
+  { immediate: true }
+)
 const actions = computed(() =>
   props.kit.actions
     .get(ActionListIds.userProfileActions, { userId: props.userId })

@@ -89,7 +89,7 @@ export async function syncOwnInfoToSdk(profile: {
   try {
     await client.userInfoManager.updateOwnInfo({
       nickname: profile.nickname,
-      avatarurl: profile.avatarUrl,
+      avatarUrl: profile.avatarUrl,
       sign: profile.signature,
     })
   } catch {
@@ -106,6 +106,10 @@ export function initDemoKit(options: { offlinePreview?: boolean; appKey?: string
 
   const client = offlinePreview ? null : ensureSdkClient(appKey)
   defaultKit.setup(client, {
+    // 离线预览模式下提供演示用户资料，真实登录模式下由 UIKit 自动回退至 SDK userInfoManager
+    profileProvider: offlinePreview
+      ? async (userIds) => OFFLINE_DEMO_USERS.filter((u) => userIds.includes(u.userId))
+      : undefined,
     async tokenProvider() {
       // 首次登录优先使用 /api/login 下发的 token，后续过期时自动向 server-demo 续签
       if (cachedImToken) {

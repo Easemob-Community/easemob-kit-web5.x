@@ -9,9 +9,11 @@ import {
   ChatPage,
   ComposerPlusActions,
   ContactsPage,
+  ConversationListPage,
   ConversationType,
   createKit,
   createVueNavAdapter,
+  EmAvatar,
   EventNames,
   EXAMPLE_LOCATION,
   FlowNames,
@@ -768,5 +770,129 @@ describe('@emkit/vue 一期组件与交互', () => {
     expect(wrapper.find('[data-emk-index-bubble]').exists()).toBe(false)
 
     wrapper.unmount()
+  })
+
+  it('EmAvatar 渲染真实头像并在 @error 后优雅回退为首字占位，URL 更新后重新加载', async () => {
+    const wrapper = mount(EmAvatar, {
+      props: {
+        avatarUrl: 'https://example.com/broken.png',
+        name: '林晓晴',
+        id: 'u_lin',
+        size: 40,
+      },
+    })
+    // 初始存在有效 URL，渲染 <img>
+    expect(wrapper.find('[data-emk-avatar-img]').exists()).toBe(true)
+    expect(wrapper.find('[data-emk-avatar-fallback]').exists()).toBe(false)
+
+    // 触发加载失败事件，优雅回退为首字占位“林”
+    await wrapper.find('[data-emk-avatar-img]').trigger('error')
+    expect(wrapper.find('[data-emk-avatar-img]').exists()).toBe(false)
+    expect(wrapper.find('[data-emk-avatar-fallback]').text()).toBe('林')
+
+    // 更新为新头像 URL，自动恢复 <img> 渲染
+    await wrapper.setProps({ avatarUrl: 'https://example.com/valid.png' })
+    expect(wrapper.find('[data-emk-avatar-img]').exists()).toBe(true)
+    expect(wrapper.find('[data-emk-avatar-img]').attributes('src')).toBe('https://example.com/valid.png')
+    wrapper.unmount()
+  })
+
+  it('聊天页/消息气泡/会话列表实时渲染真实头像与昵称，upsertUsers 更新后无需刷新立即同步', async () => {
+    const profileKit = createKit()
+    profileKit.setup(null, {
+      profileProvider: async (userIds) =>
+        userIds.map((uid) =>
+          uid === 'peer_lin'
+            ? { userId: 'peer_lin', nickname: '林晓晴', avatarUrl: 'https://example.com/lin.png' }
+            : { userId: uid, nickname: '陈宇轩', avatarUrl: 'https://example.com/chen.png' }
+        ),
+    })
+    registerVuePages(profileKit)
+
+    // 覆盖会话与消息加载，模拟单聊会话中已有收发双方消息
+    profileKit.override(Ops.conversationLoadList, async () => ({
+      items: [
+        {
+          conversationId: 'peer_lin',
+          type: ConversationType.Single,
+          unreadCount: 0,
+          lastMessageAt: Date.now(),
+          isPinned: false,
+          isMuted: false,
+        },
+      ],
+    }))
+    profileKit.override(Ops.messageLoadHistory, async () => ({
+      items: [
+        {
+          messageId: 'm_peer_1',
+          localId: 'm_peer_1',
+          conversationId: 'peer_lin',
+          conversationType: ConversationType.Single,
+          from: 'peer_lin',
+          to: 'self_chen',
+          type: MessageType.Text,
+          text: '你好，这是测试消息',
+          timestamp: Date.now() - 1000,
+          localTimestamp: Date.now() - 1000,
+          status: MessageStatus.Received,
+          direction: MessageDirection.Receive,
+          ext: {},
+        },
+        {
+          messageId: 'm_self_1',
+          localId: 'm_self_1',
+          conversationId: 'peer_lin',
+          conversationType: ConversationType.Single,
+          from: 'self_chen',
+          to: 'peer_lin',
+          type: MessageType.Text,
+          text: '收到！',
+          timestamp: Date.now(),
+          localTimestamp: Date.now(),
+          status: MessageStatus.Sent,
+          direction: MessageDirection.Send,
+          ext: {},
+        },
+      ],
+      hasMore: false,
+    }))
+
+    // 挂载会话列表与聊天页
+    const convWrapper = mount(ConversationListPage, { props: { kit: profileKit } })
+    const chatWrapper = mount(ChatPage, {
+      props: {
+        kit: profileKit,
+        conversationId: 'peer_lin',
+        type: ConversationType.Single,
+      },
+    })
+    await flushPromises()
+
+    // 校验会话列表自动拉取并渲染真实头像与昵称
+    expect(convWrapper.find('.emk-conv-name').text()).toContain('林晓晴')
+    expect(convWrapper.find('[data-emk-avatar-img]').attributes('src')).toBe('https://example.com/lin.png')
+
+    // 校验聊天页标题栏、消息气泡头像与发送者昵称真实生效
+    expect(chatWrapper.find('.emk-chat-title').text()).toBe('林晓晴')
+    const senders = chatWrapper.findAll('.emk-msg-sender').map((el) => el.text())
+    expect(senders).toEqual(['林晓晴', '陈宇轩'])
+    const avatarSrcs = chatWrapper.findAll('[data-emk-avatar-img]').map((el) => el.attributes('src'))
+    expect(avatarSrcs).toEqual(['https://example.com/lin.png', 'https://example.com/chen.png'])
+
+    // 模拟 Demo 修改当前登录用户资料，通过 upsertUsers 写回数据层，已打开的聊天页应立即实时刷新
+    profileKit.upsertUsers([
+      { userId: 'self_chen', nickname: '陈宇轩（架构师）', avatarUrl: 'https://example.com/chen_new.png' },
+    ])
+    await flushPromises()
+
+    expect(chatWrapper.findAll('.emk-msg-sender').map((el) => el.text())).toEqual(['林晓晴', '陈宇轩（架构师）'])
+    expect(chatWrapper.findAll('[data-emk-avatar-img]').map((el) => el.attributes('src'))).toEqual([
+      'https://example.com/lin.png',
+      'https://example.com/chen_new.png',
+    ])
+
+    chatWrapper.unmount()
+    convWrapper.unmount()
   })
 })

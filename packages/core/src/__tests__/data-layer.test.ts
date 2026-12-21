@@ -483,4 +483,67 @@ describe('@emkit/core 数据层', () => {
 
     unsub()
   })
+
+  it('upsertUsers 与 fetchUserProfiles 支持 profileProvider 优先与 SDK 回退，并联动刷新会话与订阅者', async () => {
+    const providerCalls: string[][] = []
+    const sdkCalls: string[][] = []
+
+    const profileClient: SdkClientLike = {
+      async login() {},
+      async logout() {},
+      getCurrentUserId: () => 'u_self',
+      userInfoManager: {
+        async getUserInfoByUserId({ userIds }) {
+          sdkCalls.push(userIds)
+          return userIds.map((uid) => ({
+            userId: uid,
+            nickname: `SDK昵称_${uid}`,
+            avatarUrl: `https://example.com/${uid}.png`,
+          }))
+        },
+      },
+    }
+
+    const pKit = createKit()
+    pKit.setup(profileClient, {
+      tokenProvider: async () => 'tk',
+      profileProvider: async (ids) => {
+        providerCalls.push(ids)
+        // 宿主仅返回 u_host，其余交由 SDK 兜底
+        return ids.includes('u_host')
+          ? [{ userId: 'u_host', nickname: '林晓晴', avatarUrl: 'https://example.com/host.png' }]
+          : []
+      },
+    })
+
+    const snapshots: Array<number> = []
+    const unsubAll = pKit.subscribeUsers((map) => {
+      snapshots.push(map.size)
+    })
+
+    // 批量拉取 u_host 与 u_sdk：前者由 profileProvider 提供，后者由 SDK 兜底
+    await pKit.fetchUserProfiles(['u_host', 'u_sdk', 'u_host'])
+    expect(providerCalls).toEqual([['u_host', 'u_sdk']])
+    expect(sdkCalls).toEqual([['u_sdk']])
+    expect(pKit.getUserSnapshot('u_host')?.nickname).toBe('林晓晴')
+    expect(pKit.getUserSnapshot('u_sdk')?.nickname).toBe('SDK昵称_u_sdk')
+    expect(snapshots[snapshots.length - 1]).toBe(2)
+
+    // 已缓存的用户不会重复触发请求
+    await pKit.fetchUserProfiles(['u_host', 'u_sdk'])
+    expect(providerCalls).toHaveLength(1)
+    expect(sdkCalls).toHaveLength(1)
+
+    // upsertUsers 主动覆盖个人资料，实时通知单用户与全量订阅者
+    let latestSelfNick = ''
+    const unsubSelf = pKit.subscribeUser('u_self', (u) => {
+      latestSelfNick = u?.nickname ?? ''
+    })
+    pKit.upsertUsers([{ userId: 'u_self', nickname: '陈宇轩', avatarUrl: 'https://example.com/self.png' }])
+    expect(latestSelfNick).toBe('陈宇轩')
+    expect(pKit.getUserSnapshot('u_self')?.avatarUrl).toBe('https://example.com/self.png')
+
+    unsubSelf()
+    unsubAll()
+  })
 })

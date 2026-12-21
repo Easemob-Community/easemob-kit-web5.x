@@ -23,7 +23,7 @@ import {
   Intents,
   type Kit,
 } from '@emkit/core'
-import { usePinnedMessages } from '../../composables'
+import { usePinnedMessages, useUsers } from '../../composables'
 
 const props = withDefaults(
   defineProps<{
@@ -42,6 +42,8 @@ const pinnedList = usePinnedMessages(
   () => props.conversationId,
   () => props.kit
 )
+// 订阅全量用户资料表，置顶横幅实时显示发送者昵称
+const users = useUsers(() => props.kit)
 
 /** 最新一条置顶消息的内容摘要 */
 const latestPreview = computed(() => {
@@ -50,7 +52,8 @@ const latestPreview = computed(() => {
   const msg = props.kit.getMessageSnapshot(latest.messageId)
   if (!msg) return `置顶消息 #${latest.messageId}`
   const text = formatMessagePreview(msg)
-  return msg.from ? `${msg.from}: ${text}` : text
+  const senderName = msg.from ? users.value.get(msg.from)?.nickname?.trim() || msg.from : ''
+  return senderName ? `${senderName}: ${text}` : text
 })
 
 function onOpenList(): void {

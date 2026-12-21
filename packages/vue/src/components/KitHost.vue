@@ -20,13 +20,13 @@
           data-emk-open-profile
           @click="$emit('open-profile')"
         >
-          <img
-            v-if="currentUserAvatar"
-            class="emk-rail-av-img"
-            :src="currentUserAvatar"
-            :alt="currentUserLabel"
+          <EmAvatar
+            :avatar-url="currentUserAvatar"
+            :name="currentUserLabel"
+            :id="kit.getCurrentUserId() || currentUserLabel"
+            :size="36"
+            :radius="9"
           />
-          <span v-else class="emk-rail-av">{{ currentUserInitial }}</span>
         </button>
 
         <button
@@ -236,6 +236,7 @@ import { buildThemeStyle } from '../theme'
 import { useConversations, useViewportMode } from '../composables'
 import { createVueNavAdapter, type VueNavAdapter } from '../nav-adapter'
 import ActionSheet from './ActionSheet.vue'
+import EmAvatar from './EmAvatar.vue'
 import ConversationListPage from '../pages/ConversationListPage.vue'
 import ChatPage from '../pages/ChatPage.vue'
 import ContactsPage from '../pages/ContactsPage.vue'
@@ -294,7 +295,6 @@ const totalUnread = computed(() =>
 )
 
 const currentUserLabel = computed(() => props.currentUser || '我')
-const currentUserInitial = computed(() => currentUserLabel.value.slice(0, 1).toUpperCase())
 
 const contactSelectedKey = computed(() => {
   if (!contactDetail.value) return ''

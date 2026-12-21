@@ -260,6 +260,16 @@ async function onSaveProfile(): Promise<void> {
       myProfile.avatarUrl = next.avatarUrl
       myProfile.signature = next.signature
     }
+    // 立即将最新个人昵称与头像写入 UIKit 数据层，确保已打开聊天页的消息气泡实时刷新
+    if (loggedInUser.value) {
+      defaultKit.upsertUsers([
+        {
+          userId: loggedInUser.value,
+          nickname: myProfile.nickname,
+          avatarUrl: myProfile.avatarUrl,
+        },
+      ])
+    }
     profileModalOpen.value = false
     const cached = loadPersistedAuth()
     if (cached) {
@@ -325,6 +335,14 @@ async function completeRealLogin(params: {
   myProfile.nickname = params.nickname || params.easemobUserId
   myProfile.avatarUrl = params.avatarUrl || ''
   myProfile.signature = params.signature || ''
+  // 将当前登录用户资料立即写入数据层，保障自己发出的消息气泡即时展示真实头像与昵称
+  defaultKit.upsertUsers([
+    {
+      userId: params.easemobUserId,
+      nickname: myProfile.nickname,
+      avatarUrl: myProfile.avatarUrl,
+    },
+  ])
 
   // 注册时若填写了昵称，同步写入环信 SDK 自身属性
   if (params.syncNicknameToSdk) {
@@ -436,6 +454,14 @@ async function onEnterOfflinePreview(): Promise<void> {
   myProfile.nickname = '演示用户'
   myProfile.avatarUrl = ''
   myProfile.signature = '环信 UIKit 5.x 体验中'
+  // 将离线演示用户资料写入数据层
+  defaultKit.upsertUsers([
+    {
+      userId: 'demo_user',
+      nickname: myProfile.nickname,
+      avatarUrl: myProfile.avatarUrl,
+    },
+  ])
   savePersistedAuth({
     offlineMode: true,
     easemobUserId: 'demo_user',
@@ -471,6 +497,14 @@ onMounted(async () => {
     myProfile.nickname = saved.nickname || saved.easemobUserId
     myProfile.avatarUrl = saved.avatarUrl || ''
     myProfile.signature = saved.signature || ''
+    // 恢复离线登录态时同步将当前用户资料写入数据层
+    defaultKit.upsertUsers([
+      {
+        userId: saved.easemobUserId,
+        nickname: myProfile.nickname,
+        avatarUrl: myProfile.avatarUrl,
+      },
+    ])
     return
   }
   if (!saved.sessionToken) return
@@ -488,6 +522,14 @@ onMounted(async () => {
     myProfile.nickname = profile.nickname || profile.easemobUserId
     myProfile.avatarUrl = profile.avatarUrl || ''
     myProfile.signature = profile.signature || ''
+    // 刷新恢复真实登录态后同步写入数据层，确保消息气泡与标题栏立刻渲染头像与昵称
+    defaultKit.upsertUsers([
+      {
+        userId: profile.easemobUserId,
+        nickname: myProfile.nickname,
+        avatarUrl: myProfile.avatarUrl,
+      },
+    ])
   } catch {
     // sessionToken 已失效或服务不可用时清理缓存，回到登录页
     clearPersistedAuth()

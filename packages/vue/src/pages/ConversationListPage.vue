@@ -61,13 +61,19 @@
         @contextmenu.prevent="onContextMenu(conv)"
       >
         <slot name="item" :conversation="conv">
-          <div class="emk-avatar" :class="conv.type === ConversationType.Group ? 'is-group' : 'is-single'">
-            {{ (conv.name || conv.conversationId).slice(0, 1).toUpperCase() }}
-          </div>
+          <EmAvatar
+            class="emk-conv-avatar"
+            :avatar-url="resolveConvAvatar(conv)"
+            :name="resolveConvName(conv)"
+            :id="conv.conversationId"
+            :size="38"
+            :radius="11"
+            :variant="conv.type === ConversationType.Group ? 'group' : 'user'"
+          />
           <div class="emk-conv-main">
             <div class="emk-conv-top">
               <span class="emk-conv-name">
-                {{ conv.name || conv.conversationId }}
+                {{ resolveConvName(conv) }}
                 <span v-if="conv.isPinned" class="emk-pin-tag">置顶</span>
               </span>
               <span v-if="conv.lastMessageAt" class="emk-conv-time">{{ formatTime(conv.lastMessageAt) }}</span>
@@ -92,7 +98,7 @@
 
 <script setup lang="ts">
 // 会话列表页：订阅数据层会话列表，支持本地关键词搜索与单聊/群聊筛选
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   ActionListIds,
   ConversationType,
@@ -103,7 +109,8 @@ import {
   type Conversation,
   type Kit,
 } from '@emkit/core'
-import { useConversations } from '../composables'
+import { useConversations, useUsers } from '../composables'
+import EmAvatar from '../components/EmAvatar.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -126,15 +133,49 @@ const emit = defineEmits<{
 }>()
 
 const conversations = useConversations(props.kit)
+// 订阅全量用户资料表，单聊会话实时渲染最新昵称与头像
+const users = useUsers(() => props.kit)
 const searchQuery = ref('')
 const filterType = ref<'all' | ConversationType>('all')
+
+/** 解析会话展示名称：单聊优先取数据层用户昵称，回退会话名与 conversationId */
+function resolveConvName(conv: Conversation): string {
+  if (conv.type === ConversationType.Single) {
+    const nick = users.value.get(conv.conversationId)?.nickname?.trim()
+    if (nick) return nick
+  }
+  return conv.name || conv.conversationId
+}
+
+/** 解析会话头像 URL：单聊优先取数据层用户头像，回退会话自身 avatarUrl */
+function resolveConvAvatar(conv: Conversation): string {
+  if (conv.type === ConversationType.Single) {
+    const userAvatar = users.value.get(conv.conversationId)?.avatarUrl
+    if (userAvatar !== undefined) return userAvatar.trim()
+  }
+  return conv.avatarUrl?.trim() || ''
+}
+
+// 会话列表更新时，自动为缺失资料的单聊会话批量拉取用户资料
+watch(
+  conversations,
+  (list) => {
+    const singleIds = list
+      .filter((c) => c.type === ConversationType.Single)
+      .map((c) => c.conversationId)
+    if (singleIds.length > 0) {
+      void props.kit.fetchUserProfiles(singleIds).catch(() => {})
+    }
+  },
+  { immediate: true }
+)
 
 const filteredConversations = computed(() => {
   const kw = searchQuery.value.trim().toLowerCase()
   return conversations.value.filter((conv) => {
     if (filterType.value !== 'all' && conv.type !== filterType.value) return false
     if (!kw) return true
-    const name = (conv.name || conv.conversationId).toLowerCase()
+    const name = resolveConvName(conv).toLowerCase()
     const id = conv.conversationId.toLowerCase()
     return name.includes(kw) || id.includes(kw)
   })

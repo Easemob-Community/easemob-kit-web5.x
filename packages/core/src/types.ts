@@ -312,6 +312,12 @@ export type MessageWindowListener = (messages: readonly import('./generated/cata
 /** 会话列表订阅回调。 */
 export type ConversationListener = (conversations: readonly import('./generated/catalog').Conversation[]) => void
 
+/** 全量用户资料 Map 订阅回调。 */
+export type UsersMapListener = (users: ReadonlyMap<string, import('./generated/catalog').User>) => void
+
+/** 宿主用户资料提供器：当数据层缺失指定用户资料时批量回调拉取。 */
+export type ProfileProvider = (userIds: string[]) => Promise<readonly import('./generated/catalog').User[]>
+
 /**
  * kit 数据层挂在 Kit 上的公开接口。
  * 页面只从这里读数据、订阅变化；写入通过操作完成。
@@ -319,6 +325,8 @@ export type ConversationListener = (conversations: readonly import('./generated/
 export interface KitData {
   login(userId: string): Promise<void>
   logout(): Promise<void>
+  /** 获取当前已登录用户 ID（未登录时返回 null）。 */
+  getCurrentUserId(): string | null
   subscribeConversations(listener: ConversationListener): () => void
   getConversationsSnapshot(): readonly import('./generated/catalog').Conversation[]
   /** 打开会话的消息窗口（默认加载最近 20 条），返回取消订阅函数。 */
@@ -336,6 +344,17 @@ export interface KitData {
   /** 订阅单个用户资料（SDK 用户属性或宿主 Provider）；返回当前快照和取消函数。 */
   subscribeUser(userId: string, listener: (user: import('./generated/catalog').User | undefined) => void): () => void
   getUserSnapshot(userId: string): import('./generated/catalog').User | undefined
+  /** 订阅全量已缓存用户资料表，任意用户资料更新时推送新快照。 */
+  subscribeUsers(listener: UsersMapListener): () => void
+  /** 读取当前已缓存用户资料表的只读快照。 */
+  getUsersSnapshot(): ReadonlyMap<string, import('./generated/catalog').User>
+  /** 批量写入或更新用户资料到数据层，并联动刷新会话列表、好友列表与订阅者。 */
+  upsertUsers(users: readonly import('./generated/catalog').User[]): void
+  /** 批量拉取缺失的用户资料（优先走宿主 profileProvider，未覆盖部分回退 SDK userInfoManager）。 */
+  fetchUserProfiles(
+    userIds: readonly string[],
+    options?: { force?: boolean }
+  ): Promise<import('./generated/catalog').User[]>
   /** 订阅群信息。 */
   subscribeGroup(groupId: string, listener: (group: import('./generated/catalog').Group | undefined) => void): () => void
   getGroupSnapshot(groupId: string): import('./generated/catalog').Group | undefined

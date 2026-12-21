@@ -67,7 +67,13 @@
               :data-contact-group-id="g.groupId"
               @click="onTapGroup(g.groupId)"
             >
-              <span class="emk-avatar is-group">{{ (g.name || g.groupId).slice(0, 1).toUpperCase() }}</span>
+              <EmAvatar
+                :name="g.name || g.groupId"
+                :id="g.groupId"
+                :size="34"
+                :radius="8"
+                variant="group"
+              />
               <span class="emk-name">{{ g.name || g.groupId }}</span>
             </button>
           </div>
@@ -106,14 +112,14 @@
                 :data-contact-user-id="user.userId"
                 @click="onTapContact(user.userId)"
               >
-                <img
-                  v-if="user.avatarUrl"
-                  class="emk-avatar-img"
-                  :src="user.avatarUrl"
-                  :alt="user.nickname || user.userId"
+                <EmAvatar
+                  :avatar-url="resolveUserAvatar(user)"
+                  :name="resolveUserName(user)"
+                  :id="user.userId"
+                  :size="34"
+                  :radius="8"
                 />
-                <span v-else class="emk-avatar">{{ (user.nickname || user.userId).slice(0, 1).toUpperCase() }}</span>
-                <span class="emk-name">{{ user.nickname || user.userId }}</span>
+                <span class="emk-name">{{ resolveUserName(user) }}</span>
               </button>
             </template>
           </div>
@@ -171,8 +177,10 @@ import {
   Intents,
   Ops,
   type Kit,
+  type User,
 } from '@emkit/core'
-import { useContactRequests, useContacts, useGroups } from '../composables'
+import { useContactRequests, useContacts, useGroups, useUsers } from '../composables'
+import EmAvatar from '../components/EmAvatar.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -195,10 +203,35 @@ const emit = defineEmits<{
   (e: 'select-requests'): void
 }>()
 
-// 订阅联系人、群聊与好友申请数据层状态
+// 订阅联系人、全量用户资料、群聊与好友申请数据层状态
 const contacts = useContacts(props.kit)
+const users = useUsers(() => props.kit)
 const groups = useGroups(props.kit)
 const requests = useContactRequests(props.kit)
+
+/** 解析联系人最新展示昵称：优先取数据层全量用户表，回退联系人条目与 userId */
+function resolveUserName(user: User): string {
+  return users.value.get(user.userId)?.nickname?.trim() || user.nickname?.trim() || user.userId
+}
+
+/** 解析联系人最新头像 URL：优先取数据层全量用户表，回退联系人条目 */
+function resolveUserAvatar(user: User): string {
+  const fromStore = users.value.get(user.userId)?.avatarUrl
+  if (fromStore !== undefined) return fromStore.trim()
+  return user.avatarUrl?.trim() || ''
+}
+
+// 联系人列表变化时，自动为缺失资料的好友批量拉取头像与昵称
+watch(
+  contacts,
+  (list) => {
+    const ids = list.map((u) => u.userId).filter(Boolean)
+    if (ids.length > 0) {
+      void props.kit.fetchUserProfiles(ids).catch(() => {})
+    }
+  },
+  { immediate: true }
+)
 
 // 搜索关键字与分组折叠开关
 const searchQuery = ref('')
@@ -228,7 +261,7 @@ const filteredContacts = computed(() => {
   const kw = searchQuery.value.trim().toLowerCase()
   if (!kw) return contacts.value
   return contacts.value.filter(
-    (u) => u.userId.toLowerCase().includes(kw) || (u.nickname || '').toLowerCase().includes(kw)
+    (u) => u.userId.toLowerCase().includes(kw) || resolveUserName(u).toLowerCase().includes(kw)
   )
 })
 
@@ -243,7 +276,7 @@ const filteredGroups = computed(() => {
 
 /** 按显示名中文拼音 / 英文首字母 A-Z / # 分组 */
 const groupedContacts = computed(() =>
-  groupContactsByLetter(filteredContacts.value, (u) => u.nickname || u.userId)
+  groupContactsByLetter(filteredContacts.value, (u) => resolveUserName(u))
 )
 
 /** 当前存在联系人的有效字母集合（用于区分有数据字母与空字母样式） */

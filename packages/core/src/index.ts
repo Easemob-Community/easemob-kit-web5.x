@@ -50,9 +50,11 @@ export type {
   PageContext,
   PageDescriptor,
   PageResult,
+  ProfileProvider,
   RenderContext,
   RendererFn,
   SlotFn,
+  UsersMapListener,
   ActionPlacement,
   ActionStyle,
 } from './kit'

@@ -8,7 +8,7 @@
     :data-quoted-msg-id="quote.msgId"
     @click.stop="onJump"
   >
-    <span class="emk-quote-sender">{{ quote.msgSender }}</span>
+    <span class="emk-quote-sender">{{ resolvedSenderName }}</span>
     <span class="emk-quote-preview">{{ quote.msgPreview }}</span>
   </button>
 </template>
@@ -17,6 +17,7 @@
 // 气泡引用块：点击后触发 Intents.messageQuoteTap，由 ChatPage 平滑滚动并短暂高亮原消息
 import { computed } from 'vue'
 import { defaultKit, Intents, type Kit, type Message } from '@emkit/core'
+import { useUser } from '../../composables'
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +31,14 @@ const props = withDefaults(
 )
 
 const quote = computed(() => props.message?.quote ?? null)
+// 订阅被引用消息发送者资料，优先展示昵称
+const senderUser = useUser(
+  () => quote.value?.msgSender ?? '',
+  () => props.kit
+)
+const resolvedSenderName = computed(
+  () => senderUser.value?.nickname?.trim() || quote.value?.msgSender || ''
+)
 
 function onJump(): void {
   if (!props.message || !quote.value) return

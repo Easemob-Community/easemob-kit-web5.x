@@ -42,8 +42,10 @@ import type {
   PageContext,
   PageDescriptor,
   PageResult,
+  ProfileProvider,
   SlotFn,
   StepResult,
+  UsersMapListener,
 } from './types'
 import { EmCancelError, EmKitError, errorCodeOf, errorMessageOf } from './errors'
 import { createBuiltinFlows, flowInitialDefaults, flowOutput, NAV_AFTER_COMPLETE } from './flows'
@@ -53,7 +55,7 @@ import { setupDataLayer, type SdkClientLike } from './data-layer'
 import { createBuiltinPlugins, headlessBuiltinUi } from './plugins/builtin'
 
 // 当前核心包版本（用于插件 requires.kit 版本范围检查）
-export const KIT_VERSION = '0.2.3'
+export const KIT_VERSION = '0.2.4'
 
 // ── Semver ────────────────────────────────────────────────────────────────────
 
@@ -130,6 +132,7 @@ export interface KitInternals {
   /** 给数据层提供的 SDK 客户端（setup 时传入）。 */
   getClient(): SdkClientLike | null
   getTokenProvider(): ((userId: string) => Promise<string>) | undefined
+  getProfileProvider(): ProfileProvider | undefined
   /** 数据层注册 kit 内置操作（所有者记为 kit，插件可替换）。 */
   registerBuiltin<I, O>(op: Op<I, O>, impl: OpImpl<I, O>): void
   runMessagesBeforeSend(message: Message): Promise<Message | null>
@@ -242,6 +245,8 @@ export interface Kit extends KitData, KitInternals {
 export interface SetupOptions {
   plugins?: EmPlugin[]
   tokenProvider?: (userId: string) => Promise<string>
+  /** 可选用户资料提供器：当数据层缺失指定用户资料时批量回调宿主拉取 */
+  profileProvider?: ProfileProvider
 }
 
 // ── 默认动作列表定义 ──────────────────────────────────────────────────────────
@@ -411,6 +416,8 @@ export function createKit(): Kit {
   let adapter: NavAdapter | null = null
   let sdkClient: SdkClientLike | null = null
   let tokenProvider: ((userId: string) => Promise<string>) | undefined
+  // 宿主注入的用户资料提供器
+  let profileProvider: ProfileProvider | undefined
   let dataLayerAttached = false
   let dataLayerState: { detachSdkListeners: () => void; clearAll: () => void } | null = null
   let placeholderData: KitData | null = null
@@ -1207,6 +1214,7 @@ export function createKit(): Kit {
       async logout() {
         throw new EmKitError('sdk.unavailable', 'emkit: SDK 未接入，请先调用 kit.setup(client)')
       },
+      getCurrentUserId: () => null,
       subscribeConversations(listener) {
         listener(empty())
         return () => {}
@@ -1231,6 +1239,16 @@ export function createKit(): Kit {
         return () => {}
       },
       getUserSnapshot: () => undefined,
+      // 未接入数据层时返回空用户 Map 快照
+      subscribeUsers(listener) {
+        listener(new Map())
+        return () => {}
+      },
+      getUsersSnapshot: () => new Map(),
+      upsertUsers() {},
+      async fetchUserProfiles() {
+        return []
+      },
       subscribeGroup(_id, listener) {
         listener(undefined)
         return () => {}
@@ -1417,6 +1435,7 @@ export function createKit(): Kit {
     },
     getClient: () => sdkClient,
     getTokenProvider: () => tokenProvider,
+    getProfileProvider: () => profileProvider,
     registerBuiltin<I, O>(op: Op<I, O>, impl: OpImpl<I, O>) {
       registerOp(op.name, impl as AnyImpl, 'kit')
     },
@@ -1433,18 +1452,26 @@ export function createKit(): Kit {
       if (!dataLayerAttached) {
         sdkClient = client
         tokenProvider = options.tokenProvider
+        profileProvider = options.profileProvider
         // 先加载内置插件，再加载宿主传入的插件，最后才是宿主自己的配置
         for (const builtin of getBuiltinPlugins()) {
           installPlugin(builtin)
         }
-        dataLayerState = setupDataLayer(kit, client, { tokenProvider: options.tokenProvider })
+        dataLayerState = setupDataLayer(kit, client, {
+          tokenProvider: options.tokenProvider,
+          profileProvider: options.profileProvider,
+        })
         dataLayerAttached = true
       } else if (client && client !== sdkClient) {
         dataLayerState?.detachSdkListeners()
         dataLayerState?.clearAll()
         sdkClient = client
         tokenProvider = options.tokenProvider
-        dataLayerState = setupDataLayer(kit, client, { tokenProvider: options.tokenProvider })
+        profileProvider = options.profileProvider
+        dataLayerState = setupDataLayer(kit, client, {
+          tokenProvider: options.tokenProvider,
+          profileProvider: options.profileProvider,
+        })
       }
       for (const plugin of options.plugins ?? []) {
         installPlugin(plugin)
@@ -1460,6 +1487,7 @@ export function createKit(): Kit {
       dataLayerAttached = false
       sdkClient = null
       tokenProvider = undefined
+      profileProvider = undefined
       impls.clear()
       interceptors.clear()
       listeners.clear()
@@ -1600,9 +1628,11 @@ export type {
   PageContext,
   PageDescriptor,
   PageResult,
+  ProfileProvider,
   RenderContext,
   RendererFn,
   SlotFn,
+  UsersMapListener,
   ActionPlacement,
   ActionStyle,
 } from './types'

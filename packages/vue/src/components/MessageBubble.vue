@@ -26,11 +26,18 @@
       <span class="emk-msg-checkbox-box" :class="{ 'is-checked': selected }">✓</span>
     </label>
 
-    <div class="emk-msg-avatar">{{ senderInitial }}</div>
+    <EmAvatar
+      class="emk-msg-avatar"
+      :avatar-url="resolvedAvatarUrl"
+      :name="resolvedSenderName"
+      :id="message.from"
+      :size="36"
+      :radius="8"
+    />
 
     <div class="emk-msg-body-wrap">
       <div class="emk-msg-meta">
-        <span class="emk-msg-sender">{{ message.from }}</span>
+        <span class="emk-msg-sender">{{ resolvedSenderName }}</span>
         <span v-if="message.status === MessageStatus.Sending" class="emk-msg-status">发送中...</span>
         <button
           v-else-if="message.status === MessageStatus.Failed"
@@ -122,7 +129,10 @@ import {
   type EmAction,
   type Kit,
   type Message,
+  type User,
 } from '@emkit/core'
+import { useUser } from '../composables'
+import EmAvatar from './EmAvatar.vue'
 import TextBubble from '../renderers/TextBubble.vue'
 import SlotOutlet from './SlotOutlet.vue'
 
@@ -130,6 +140,8 @@ const props = withDefaults(
   defineProps<{
     message: Message
     kit?: Kit
+    /** 可选外部传入的发送者资料（未传时自动订阅数据层对应用户） */
+    senderProfile?: User
     showHoverBar?: boolean
     /** 是否处于多选模式 */
     multiSelect?: boolean
@@ -140,6 +152,7 @@ const props = withDefaults(
   }>(),
   {
     kit: () => defaultKit,
+    senderProfile: undefined,
     showHoverBar: true,
     multiSelect: false,
     selected: false,
@@ -163,8 +176,21 @@ const isFrameless = computed(
     props.message.type === MessageType.File ||
     props.message.type === MessageType.Combine
 )
-// 头像占位首字母
-const senderInitial = computed(() => (props.message.from || '?').slice(0, 1).toUpperCase())
+// 响应式订阅发送者用户资料，确保改昵称/头像后气泡即时刷新
+const subscribedSender = useUser(
+  () => props.message.from,
+  () => props.kit
+)
+// 合并外部传入资料与数据层订阅资料（外部未传时使用数据层实时快照）
+const activeSenderProfile = computed<User | undefined>(
+  () => props.senderProfile ?? subscribedSender.value
+)
+// 发送者展示名称：优先昵称，回退原始 userId
+const resolvedSenderName = computed(
+  () => activeSenderProfile.value?.nickname?.trim() || props.message.from || ''
+)
+// 发送者真实头像 URL
+const resolvedAvatarUrl = computed(() => activeSenderProfile.value?.avatarUrl?.trim() || '')
 // 解析当前消息类型对应的渲染器组件
 const resolvedRenderer = computed(() => props.kit.messages.getRenderer(props.message.type))
 
@@ -263,16 +289,6 @@ function onResend(): void {
   color: #ffffff;
 }
 .emk-msg-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--emk-brand-soft, #d9ece8);
-  color: var(--emk-brand, #0e8a78);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 600;
-  font-size: 13px;
   flex-shrink: 0;
 }
 .emk-msg-body-wrap {

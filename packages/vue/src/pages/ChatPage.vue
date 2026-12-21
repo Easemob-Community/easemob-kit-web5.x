@@ -6,7 +6,7 @@
         <div class="emk-chat-header-left">
           <button v-if="showBack" type="button" class="emk-back-btn" @click="$emit('back')">‹</button>
           <div class="emk-chat-title-group">
-            <strong class="emk-chat-title">{{ title || conversationId }}</strong>
+            <strong class="emk-chat-title">{{ resolvedTitle }}</strong>
             <span class="emk-chat-sub">{{ subtitle || conversationId }}</span>
           </div>
         </div>
@@ -59,6 +59,7 @@
         <MessageBubble
           :message="msg"
           :kit="kit"
+          :sender-profile="users.get(msg.from)"
           :multi-select="multiSelectMode"
           :selected="selectedIds.has(msg.messageId)"
           :highlighted="highlightedMessageId === msg.messageId"
@@ -304,7 +305,7 @@ import {
   type Kit,
   type Message,
 } from '@emkit/core'
-import { useMessages } from '../composables'
+import { useMessages, useUsers } from '../composables'
 import MessageBubble from '../components/MessageBubble.vue'
 import PlusPanel from '../components/PlusPanel.vue'
 import SlotOutlet from '../components/SlotOutlet.vue'
@@ -402,11 +403,14 @@ async function onMultiForward(combine: boolean): Promise<void> {
   if (combine) {
     const selectedMsgs = messages.value.filter((m) => selectedIds.value.has(m.messageId))
     const title = props.type === ConversationType.Group
-      ? `${props.title || props.conversationId} 的聊天记录`
-      : `与 ${props.title || props.conversationId} 的聊天记录`
+      ? `${resolvedTitle.value} 的聊天记录`
+      : `与 ${resolvedTitle.value} 的聊天记录`
     const summary = selectedMsgs
       .slice(0, 4)
-      .map((m) => `${m.from}: ${formatMessagePreview(m)}`)
+      .map((m) => {
+        const senderName = users.value.get(m.from)?.nickname?.trim() || m.from
+        return `${senderName}: ${formatMessagePreview(m)}`
+      })
       .join('\n')
     await props.kit.runFlow(FlowNames.messageForwardCombineFlow, {
       messageIds: orderedIds,
@@ -472,6 +476,43 @@ const messages = useMessages(
   () => props.conversationId,
   props.kit
 )
+// 订阅全量用户资料表，确保消息气泡头像、昵称与标题栏实时刷新
+const users = useUsers(() => props.kit)
+
+// 聊天页标题：单聊优先展示数据层最新昵称，回退 props.title 与 conversationId
+const resolvedTitle = computed(() => {
+  if (props.type === ConversationType.Single) {
+    const peerNick = users.value.get(props.conversationId)?.nickname?.trim()
+    if (peerNick) return peerNick
+  }
+  return props.title || props.conversationId
+})
+
+/** 收集当前聊天页涉及的所有用户 ID（含对端、当前登录用户、消息发送者与引用发送者），批量拉取缺失资料 */
+function ensureChatUserProfiles(): void {
+  const ids = new Set<string>()
+  if (props.type === ConversationType.Single && props.conversationId) {
+    ids.add(props.conversationId)
+  }
+  const selfId = props.kit.getCurrentUserId?.()
+  if (selfId) ids.add(selfId)
+  for (const msg of messages.value) {
+    if (msg.from) ids.add(msg.from)
+    if (msg.quote?.msgSender) ids.add(msg.quote.msgSender)
+  }
+  if (ids.size > 0) {
+    void props.kit.fetchUserProfiles(Array.from(ids)).catch(() => {})
+  }
+}
+
+// 消息列表变化时自动补齐缺失的发送者资料（含刚收发的新消息）
+watch(
+  messages,
+  () => {
+    ensureChatUserProfiles()
+  },
+  { immediate: true }
+)
 
 const headerActions = computed(() =>
   props.kit.actions.get(ActionListIds.chatHeaderActions, {
@@ -530,6 +571,8 @@ function openCurrent(): void {
       type: props.type,
     })
     .catch(() => {})
+  // 进入会话时自动拉取对端与当前用户的缺失资料
+  ensureChatUserProfiles()
 }
 
 watch(
@@ -557,6 +600,8 @@ watch(
           type: nextType,
         })
         .catch(() => {})
+      // 切换会话时同步拉取新会话相关用户的缺失资料
+      ensureChatUserProfiles()
     }
   }
 )

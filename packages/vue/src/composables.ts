@@ -100,7 +100,7 @@ export function useMessageUploadProgress(
 /** 订阅单个用户资料 */
 export function useUser(
   userId: MaybeRefOrGetter<string>,
-  kit: Kit = defaultKit
+  kit: MaybeRefOrGetter<Kit> = defaultKit
 ): Ref<User | undefined> {
   const user = ref<User | undefined>(undefined)
   let unsubscribe: (() => void) | null = null
@@ -109,21 +109,50 @@ export function useUser(
     unsubscribe?.()
     unsubscribe = null
     const id = toValue(userId)
-    if (!id) {
+    const activeKit = toValue(kit)
+    if (!id || !activeKit?.subscribeUser) {
       user.value = undefined
       return
     }
-    unsubscribe = kit.subscribeUser(id, (u) => {
+    unsubscribe = activeKit.subscribeUser(id, (u) => {
       user.value = u
     })
   }
 
-  watch(() => toValue(userId), resubscribe, { immediate: true })
+  watch([() => toValue(userId), () => toValue(kit)], resubscribe, { immediate: true })
   onUnmounted(() => {
     unsubscribe?.()
   })
 
   return user
+}
+
+/** 订阅全量已缓存用户资料表（用于聊天页、会话列表、通讯录实时响应头像与昵称变化） */
+export function useUsers(
+  kit: MaybeRefOrGetter<Kit> = defaultKit
+): Ref<ReadonlyMap<string, User>> {
+  const users = ref<ReadonlyMap<string, User>>(new Map())
+  let unsubscribe: (() => void) | null = null
+
+  const resubscribe = () => {
+    unsubscribe?.()
+    unsubscribe = null
+    const activeKit = toValue(kit)
+    if (!activeKit?.subscribeUsers) {
+      users.value = new Map()
+      return
+    }
+    unsubscribe = activeKit.subscribeUsers((map) => {
+      users.value = map
+    })
+  }
+
+  watch(() => toValue(kit), resubscribe, { immediate: true })
+  onUnmounted(() => {
+    unsubscribe?.()
+  })
+
+  return users
 }
 
 /** 订阅单个群组详情 */

@@ -2,6 +2,26 @@
 
 本文档记录 `easemob-uikit-web5.x`（`@emkit/core` / `@emkit/vue` / `@emkit/plugin-*` 等）各版本的变更内容。
 
+## [0.2.4] - 2026-12-21
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-21
+- **修改版本**：`0.2.4`
+- **修改内容**：
+  - **补齐用户资料实时渲染与批量拉取能力（`@emkit/core`）**：
+    - `SetupOptions` 新增可选 `profileProvider`；`KitData` 新增 `getCurrentUserId`、`subscribeUsers`、`getUsersSnapshot`、`upsertUsers`、`fetchUserProfiles` 接口。
+    - `fetchUserProfiles` 支持按需去重、优先走宿主 `profileProvider`、未覆盖部分自动兜底调用环信 SDK `userInfoManager.getUserInfoByUserId`，并将结果幂等写回数据层。
+    - `upsertUsers` 支持精确合并与清空头像，并自动联动刷新单聊会话名称/头像、好友列表缓存与全部订阅者。
+  - **统一头像组件与全页面头像/昵称实时渲染（`@emkit/vue`）**：
+    - 新增统一头像组件 `EmAvatar.vue` 与响应式组合式函数 `useUsers`：有非空 `avatarUrl` 时渲染圆角 `<img>`，`@error` 加载失败或为空时优雅回退为稳定彩色首字占位，URL 更新后自动重新加载。
+    - `MessageBubble.vue`、`ChatPage.vue`、`ConversationListPage.vue`、`ContactsPage.vue`、`UserProfilePage.vue`、`KitHost.vue` 以及置顶横幅 `PinnedBanner.vue`、引用块 `QuoteBubbleBlock.vue`、引用预览条 `QuoteComposerBar.vue` 全部升级为优先渲染真实头像与昵称，进入聊天页/会话列表/通讯录自动补齐缺失资料并实时响应变更。
+  - **Demo 资料修改实时回写与 SDK 5.x 字段修复（`demo`）**：
+    - `demo/src/App.vue` 在登录、恢复登录态与保存个人资料后立即调用 `defaultKit.upsertUsers` 写回数据层，确保已打开聊天页的消息气泡头像和昵称实时刷新无需刷新页面。
+    - 修复 `demo/src/kit-setup.ts` 中 `syncOwnInfoToSdk` 传入环信 Web SDK 5.x `updateOwnInfo` 的头像字段名为标准驼峰 `avatarUrl`。
+  - **定制化文档与实拍效果图补齐（`docs`）**：
+    - 基于真实本地 Vite + `server-demo` + 环信 5.x Web SDK 实拍 4 张高清定制化对比截图至 `docs/images/custom/`（主题 Token、加号面板扩展、局部插槽、位置静态地图渲染器），并在 `docs/customization.md` 中插入并排对比表格。
+  - **单测与版本号同步**：新增核心数据层与 Vue 组件头像/昵称实时渲染单测（全量 56 项通过），迭代版本号至 `0.2.4`。
+
 ## [0.2.3] - 2026-12-21
 
 - **修改人**：dujiepeng

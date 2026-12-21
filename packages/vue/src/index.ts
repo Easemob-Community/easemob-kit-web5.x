@@ -20,6 +20,7 @@ import UserCardBubble from './renderers/UserCardBubble.vue'
 import CombineBubble from './renderers/CombineBubble.vue'
 
 import ActionSheet from './components/ActionSheet.vue'
+import EmAvatar from './components/EmAvatar.vue'
 import PlusPanel from './components/PlusPanel.vue'
 import MessageBubble from './components/MessageBubble.vue'
 import KitHost from './components/KitHost.vue'
@@ -112,6 +113,7 @@ enableVueBuiltinPlugins()
 
 export {
   ActionSheet,
+  EmAvatar,
   PlusPanel,
   MessageBubble,
   KitHost,
@@ -162,6 +164,7 @@ export {
   useMessages,
   useMessageUploadProgress,
   useUser,
+  useUsers,
   useGroup,
   useGroupMembers,
   useContacts,
